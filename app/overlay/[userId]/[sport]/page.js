@@ -12,13 +12,20 @@ const scoreDisplay = (n) => (n % 1 === 0 ? n : n.toFixed(1));
 
 function CustomOverlay({ state }) {
   const co = state.customOverlay;
+  const fmtTime = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   const map = {
     teamAName: state.teamA?.name || '',
     teamBName: state.teamB?.name || '',
     teamAScore: scoreDisplay(state.teamA?.score ?? 0),
     teamBScore: scoreDisplay(state.teamB?.score ?? 0),
     matchName: state.matchName || '',
-    matchType: state.matchType || '',
+    tournament: state.tournament || '',
+    venue: state.venue || '',
+    referee: state.referee || '',
+    matchStatus: state.matchStatus || '',
+    timer: fmtTime(state.timer?.seconds || 0),
+    period: `Period ${state.period ?? 1}`,
+    half: `Half ${state.half ?? 1}`,
   };
   return (
     <div className="absolute inset-0" style={{ width: 1920, height: 1080 }}>

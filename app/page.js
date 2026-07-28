@@ -270,20 +270,65 @@ function OverlayDesigner({ state, patch, sport }) {
   const co = state.customOverlay || { enabled: false, pngUrl: '', elements: {} };
   const elements = localElements || co.elements || {};
 
+  // Ensure all sport-relevant element keys exist (backfill defaults for legacy docs)
+  useEffect(() => {
+    const isKabaddi = sport.id === 'kabaddi';
+    const requiredKeys = isKabaddi
+      ? ['teamAName', 'teamBName', 'teamAScore', 'teamBScore', 'matchName']
+      : ['teamAName', 'teamBName', 'teamAScore', 'teamBScore', 'matchName', 'tournament', 'venue', 'referee', 'matchStatus', 'timer', 'period', 'half'];
+    const defaults = {
+      teamAName: { x: 15, y: 45, fontSize: 48, color: '#ffffff', bold: true, italic: false, fontFamily: 'Inter', letterSpacing: 0, show: true },
+      teamBName: { x: 85, y: 45, fontSize: 48, color: '#ffffff', bold: true, italic: false, fontFamily: 'Inter', letterSpacing: 0, show: true },
+      teamAScore: { x: 35, y: 45, fontSize: 96, color: '#ffff00', bold: true, italic: false, fontFamily: 'Inter', letterSpacing: 0, show: true },
+      teamBScore: { x: 65, y: 45, fontSize: 96, color: '#ffff00', bold: true, italic: false, fontFamily: 'Inter', letterSpacing: 0, show: true },
+      matchName: { x: 50, y: 10, fontSize: 32, color: '#ffffff', bold: true, italic: false, fontFamily: 'Inter', letterSpacing: 0, show: true },
+      tournament: { x: 50, y: 5, fontSize: 22, color: '#93c5fd', bold: false, italic: false, fontFamily: 'Inter', letterSpacing: 2, show: true },
+      venue: { x: 50, y: 92, fontSize: 20, color: '#e2e8f0', bold: false, italic: false, fontFamily: 'Inter', letterSpacing: 0, show: false },
+      referee: { x: 90, y: 85, fontSize: 18, color: '#e2e8f0', bold: false, italic: false, fontFamily: 'Inter', letterSpacing: 0, show: false },
+      matchStatus: { x: 50, y: 20, fontSize: 24, color: '#22d3ee', bold: true, italic: false, fontFamily: 'Inter', letterSpacing: 1, show: true },
+      timer: { x: 50, y: 15, fontSize: 42, color: '#ffffff', bold: true, italic: false, fontFamily: 'Inter', letterSpacing: 0, show: true },
+      period: { x: 45, y: 25, fontSize: 20, color: '#94a3b8', bold: false, italic: false, fontFamily: 'Inter', letterSpacing: 0, show: false },
+      half: { x: 55, y: 25, fontSize: 20, color: '#94a3b8', bold: false, italic: false, fontFamily: 'Inter', letterSpacing: 0, show: false },
+    };
+    const existing = co.elements || {};
+    const missing = requiredKeys.filter((k) => !existing[k]);
+    if (missing.length > 0) {
+      const backfilled = { ...existing };
+      missing.forEach((k) => { backfilled[k] = defaults[k]; });
+      patch({ customOverlay: { ...co, elements: backfilled } });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sport.id]);
+
   const ELEMENT_LABELS = {
     teamAName: 'Team A Name',
     teamBName: 'Team B Name',
     teamAScore: 'Team A Score',
     teamBScore: 'Team B Score',
     matchName: 'Match Name',
+    tournament: 'Tournament',
+    venue: 'Venue',
+    referee: 'Referee',
+    matchStatus: 'Match Status',
+    timer: 'Timer',
+    period: 'Period',
+    half: 'Half',
   };
 
+  const fmtTime = (t) => `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   const ELEMENT_PREVIEW = {
     teamAName: state.teamA?.name || 'Team A',
     teamBName: state.teamB?.name || 'Team B',
     teamAScore: (state.teamA?.score ?? 0) % 1 === 0 ? (state.teamA?.score ?? 0) : (state.teamA?.score).toFixed(1),
     teamBScore: (state.teamB?.score ?? 0) % 1 === 0 ? (state.teamB?.score ?? 0) : (state.teamB?.score).toFixed(1),
     matchName: state.matchName || 'Match',
+    tournament: state.tournament || 'Tournament',
+    venue: state.venue || 'Venue',
+    referee: state.referee || 'Referee',
+    matchStatus: state.matchStatus || 'Live',
+    timer: fmtTime(state.timer?.seconds || 0),
+    period: `Period ${state.period ?? 1}`,
+    half: `Half ${state.half ?? 1}`,
   };
 
   const uploadPng = async (file) => {
