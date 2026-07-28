@@ -126,7 +126,7 @@ export default function OverlayPage({ params }) {
 
   if (!state || !state.visible) return null;
 
-  const useCustom = state.customOverlay?.enabled && state.customOverlay?.pngUrl;
+  const useCustom = !!state.customOverlay?.enabled;
 
   return (
     <div className="w-screen h-screen relative" style={{ background: 'transparent', width: 1920, height: 1080 }}>

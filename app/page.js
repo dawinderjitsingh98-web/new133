@@ -266,9 +266,21 @@ function TeamPanel({ team, teamKey, state, onScore, sportName }) {
 function OverlayDesigner({ state, patch, sport }) {
   const [dragging, setDragging] = useState(null);
   const [localElements, setLocalElements] = useState(null);
+  const [previewWidth, setPreviewWidth] = useState(0);
   const canvasRef = useRef(null);
   const co = state.customOverlay || { enabled: false, pngUrl: '', elements: {} };
   const elements = localElements || co.elements || {};
+
+  // Observe canvas width so we can perfectly scale the 1920x1080 inner stage
+  useEffect(() => {
+    if (!canvasRef.current) return;
+    const ro = new ResizeObserver((entries) => {
+      setPreviewWidth(entries[0].contentRect.width);
+    });
+    ro.observe(canvasRef.current);
+    return () => ro.disconnect();
+  }, []);
+  const previewScale = previewWidth > 0 ? previewWidth / 1920 : 0;
 
   // Ensure all sport-relevant element keys exist (backfill defaults for legacy docs)
   useEffect(() => {
@@ -384,23 +396,32 @@ function OverlayDesigner({ state, patch, sport }) {
             {co.pngUrl && <Button size="sm" variant="destructive" onClick={() => patch({ customOverlay: { ...co, pngUrl: '' } })}>Remove PNG</Button>}
           </div>
 
-          {/* Preview / Drag area (16:9 aspect) */}
-          <div className="relative w-full rounded-xl overflow-hidden border-2 border-slate-700 bg-black/60" style={{ paddingBottom: '56.25%' }} ref={canvasRef} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={onPointerUp}>
-            {co.pngUrl && <img src={co.pngUrl} alt="overlay" className="absolute inset-0 w-full h-full object-contain pointer-events-none" draggable={false} />}
-            {!co.pngUrl && <div className="absolute inset-0 flex items-center justify-center text-slate-500 text-sm">Upload a PNG to design your custom overlay</div>}
-            {Object.entries(elements).map(([key, el]) => el.show && (
-              <div key={key}
-                onPointerDown={(e) => onPointerDown(key, e)}
-                className={`absolute cursor-move select-none rounded ${dragging === key ? 'ring-2 ring-blue-400' : 'hover:ring-1 hover:ring-blue-400/60'}`}
-                style={{
-                  left: `${el.x}%`, top: `${el.y}%`, transform: 'translate(-50%,-50%)',
-                  color: el.color, fontSize: `${el.fontSize / 3}px`, fontWeight: el.bold ? 900 : 500,
-                  textShadow: '0 2px 8px rgba(0,0,0,0.9)', touchAction: 'none', whiteSpace: 'nowrap',
-                  padding: '2px 6px',
-                }}>
-                {ELEMENT_PREVIEW[key]}
+          {/* WYSIWYG Preview: real 1920x1080 stage scaled to fit */}
+          <div className="relative w-full rounded-xl overflow-hidden border-2 border-slate-700 bg-black/60" style={{ aspectRatio: '16 / 9' }} ref={canvasRef} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={onPointerUp}>
+            <div style={{ position: 'absolute', top: 0, left: 0, width: '1920px', height: '1080px', transform: `scale(${previewScale || 0.001})`, transformOrigin: 'top left' }}>
+              {co.pngUrl && <img src={co.pngUrl} alt="overlay" className="pointer-events-none" style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }} draggable={false} />}
+              {Object.entries(elements).map(([key, el]) => el.show && ELEMENT_LABELS[key] && (
+                <div key={key}
+                  onPointerDown={(e) => onPointerDown(key, e)}
+                  className={`absolute cursor-move select-none ${dragging === key ? 'ring-4 ring-blue-400' : 'hover:ring-2 hover:ring-blue-400/60'}`}
+                  style={{
+                    left: `${el.x}%`, top: `${el.y}%`, transform: 'translate(-50%,-50%)',
+                    color: el.color, fontSize: `${el.fontSize}px`, fontWeight: el.bold ? 900 : 500,
+                    fontStyle: el.italic ? 'italic' : 'normal',
+                    fontFamily: el.fontFamily || 'Inter',
+                    letterSpacing: `${el.letterSpacing || 0}px`,
+                    textShadow: '0 4px 20px rgba(0,0,0,0.9)', touchAction: 'none', whiteSpace: 'nowrap', lineHeight: 1,
+                    padding: '4px 8px',
+                  }}>
+                  {ELEMENT_PREVIEW[key]}
+                </div>
+              ))}
+            </div>
+            {!co.pngUrl && !dragging && (
+              <div className="absolute bottom-2 right-2 text-xs text-slate-500 bg-slate-950/70 px-2 py-1 rounded pointer-events-none">
+                Preview @ 1920×1080 (WYSIWYG) — matches OBS output exactly
               </div>
-            ))}
+            )}
           </div>
 
           {/* Per-element controls */}

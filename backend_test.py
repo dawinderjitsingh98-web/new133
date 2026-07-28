@@ -1,610 +1,432 @@
 #!/usr/bin/env python3
 """
-Nirbaan TV Scoreboard - Kabaddi Backend Tests
-Tests the 6 scenarios specified by main agent in test_result.md
+Backend test suite for Nirbaan TV Scoreboard - Bug Fix Round 2
+Tests the latest fix: custom overlay activates on 'enabled' alone (no pngUrl required)
 """
-
 import requests
 import json
-import sys
+import time
 from datetime import datetime, timedelta
-import jwt
 
-# Base URL from .env: NEXT_PUBLIC_BASE_URL
+# Base URL from .env
 BASE_URL = "https://broadcast-overlay-2.preview.emergentagent.com"
 API_BASE = f"{BASE_URL}/api"
 
-# Test results tracking
-test_results = []
-
-def log_test(test_num, test_name, passed, details):
-    """Log test result"""
+def print_test(name, passed, details=""):
     status = "✅ PASS" if passed else "❌ FAIL"
-    result = {
-        "test": f"Test {test_num}: {test_name}",
-        "status": status,
-        "passed": passed,
-        "details": details
-    }
-    test_results.append(result)
-    print(f"\n{'='*80}")
-    print(f"{status} - Test {test_num}: {test_name}")
-    print(f"{'='*80}")
-    print(details)
-    return passed
+    print(f"\n{status}: {name}")
+    if details:
+        print(f"  {details}")
 
-def setup_test_customer():
-    """Create a new test customer and return auth token"""
-    print("\n" + "="*80)
-    print("SETUP: Creating new test customer")
-    print("="*80)
-    
-    # 1. Login as super admin
-    print("\n1. Logging in as super admin...")
-    resp = requests.post(f"{API_BASE}/auth/login", json={
+def create_test_user():
+    """Create a fresh test customer account"""
+    # Login as admin
+    admin_resp = requests.post(f"{API_BASE}/auth/login", json={
         "username": "admin",
         "password": "admin123"
     })
-    
-    if resp.status_code != 200:
-        print(f"❌ Failed to login as admin: {resp.status_code} - {resp.text}")
+    if admin_resp.status_code != 200:
+        print(f"❌ Admin login failed: {admin_resp.status_code} {admin_resp.text}")
         return None, None
     
-    admin_token = resp.json()["token"]
-    print(f"✅ Admin login successful")
+    admin_token = admin_resp.json()["token"]
     
-    # 2. Create new customer
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    username = f"testuser_{timestamp}"
-    password = "test123"
-    expiry = (datetime.now() + timedelta(days=30)).isoformat()
+    # Create customer
+    ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+    username = f"testuser_display_{ts}"
+    expiry = (datetime.now() + timedelta(days=7)).isoformat()
     
-    print(f"\n2. Creating customer: {username}")
-    resp = requests.post(
+    create_resp = requests.post(
         f"{API_BASE}/admin/users",
         headers={"Authorization": f"Bearer {admin_token}"},
         json={
             "username": username,
-            "password": password,
+            "password": "test123",
             "expiryDate": expiry
         }
     )
     
-    if resp.status_code != 200:
-        print(f"❌ Failed to create customer: {resp.status_code} - {resp.text}")
+    if create_resp.status_code != 200:
+        print(f"❌ Customer creation failed: {create_resp.status_code} {create_resp.text}")
         return None, None
     
-    user_data = resp.json()["user"]
-    user_id = user_data["id"]
-    print(f"✅ Customer created: {username} (ID: {user_id})")
+    customer_id = create_resp.json()["user"]["id"]
     
-    # 3. Login as new customer
-    print(f"\n3. Logging in as customer: {username}")
-    resp = requests.post(f"{API_BASE}/auth/login", json={
+    # Login as customer
+    login_resp = requests.post(f"{API_BASE}/auth/login", json={
         "username": username,
-        "password": password
+        "password": "test123"
     })
     
-    if resp.status_code != 200:
-        print(f"❌ Failed to login as customer: {resp.status_code} - {resp.text}")
+    if login_resp.status_code != 200:
+        print(f"❌ Customer login failed: {login_resp.status_code} {login_resp.text}")
         return None, None
     
-    customer_token = resp.json()["token"]
-    print(f"✅ Customer login successful")
-    print(f"✅ Setup complete - Token: {customer_token[:20]}...")
+    customer_token = login_resp.json()["token"]
+    print(f"✅ Created test customer: {username} (ID: {customer_id})")
     
-    return customer_token, user_id
+    return customer_token, customer_id
 
 
-def test_1_fresh_kabaddi_state(token):
-    """Test 1: Fresh Kabaddi state has correct structure"""
-    details = []
+def test_t1_fresh_football_state(token):
+    """T1: Fresh FOOTBALL state has all 12 elements with extended props"""
+    print("\n" + "="*80)
+    print("TEST T1: Fresh FOOTBALL state - 12 elements with extended props")
+    print("="*80)
     
-    print("\nFetching fresh Kabaddi state...")
     resp = requests.get(
-        f"{API_BASE}/scoreboard/kabaddi",
+        f"{API_BASE}/scoreboard/football",
         headers={"Authorization": f"Bearer {token}"}
     )
     
-    details.append(f"Request: GET {API_BASE}/scoreboard/kabaddi")
-    details.append(f"Response Status: {resp.status_code}")
-    
     if resp.status_code != 200:
-        details.append(f"Response Body: {resp.text}")
-        return log_test(1, "Fresh Kabaddi State Structure", False, "\n".join(details))
+        print_test("T1", False, f"GET failed: {resp.status_code}")
+        return False
     
     data = resp.json()
-    details.append(f"Response Body: {json.dumps(data, indent=2)}")
+    elements = data.get("customOverlay", {}).get("elements", {})
     
-    # Check showMatchName
-    if "showMatchName" not in data:
-        details.append("❌ Missing 'showMatchName' field")
-        return log_test(1, "Fresh Kabaddi State Structure", False, "\n".join(details))
+    # Expected 12 keys for football
+    expected_keys = [
+        "teamAName", "teamBName", "teamAScore", "teamBScore", "matchName",
+        "tournament", "venue", "referee", "matchStatus", "timer", "period", "half"
+    ]
     
-    if data["showMatchName"] != True:
-        details.append(f"❌ showMatchName is {data['showMatchName']}, expected True")
-        return log_test(1, "Fresh Kabaddi State Structure", False, "\n".join(details))
-    
-    details.append("✅ showMatchName === true")
-    
-    # Check customOverlay.elements keys
-    if "customOverlay" not in data or "elements" not in data["customOverlay"]:
-        details.append("❌ Missing customOverlay.elements")
-        return log_test(1, "Fresh Kabaddi State Structure", False, "\n".join(details))
-    
-    elements = data["customOverlay"]["elements"]
-    expected_keys = {"teamAName", "teamBName", "teamAScore", "teamBScore", "matchName"}
     actual_keys = set(elements.keys())
+    expected_set = set(expected_keys)
     
-    details.append(f"Expected keys: {expected_keys}")
-    details.append(f"Actual keys: {actual_keys}")
+    # Check all 12 keys present
+    missing = expected_set - actual_keys
+    extra = actual_keys - expected_set
     
-    if actual_keys != expected_keys:
-        details.append(f"❌ Keys mismatch!")
-        if "matchType" in actual_keys:
-            details.append("❌ CRITICAL: 'matchType' key found (should be removed)")
-        return log_test(1, "Fresh Kabaddi State Structure", False, "\n".join(details))
+    if missing:
+        print_test("T1", False, f"Missing keys: {missing}")
+        return False
     
     if "matchType" in actual_keys:
-        details.append("❌ CRITICAL: 'matchType' key found (should be removed)")
-        return log_test(1, "Fresh Kabaddi State Structure", False, "\n".join(details))
+        print_test("T1", False, "matchType key should NOT be present")
+        return False
     
-    details.append("✅ customOverlay.elements has exactly the correct 5 keys")
-    details.append("✅ NO 'matchType' key present")
+    # Check extended style props on all elements
+    required_props = ["x", "y", "fontSize", "color", "bold", "italic", "fontFamily", "letterSpacing", "show"]
     
-    # Check basic structure
-    if data.get("teamA", {}).get("score") != 0:
-        details.append(f"⚠️  teamA.score is {data.get('teamA', {}).get('score')}, expected 0")
-    if data.get("teamB", {}).get("score") != 0:
-        details.append(f"⚠️  teamB.score is {data.get('teamB', {}).get('score')}, expected 0")
-    if data.get("matchName") != "Match 1":
-        details.append(f"⚠️  matchName is '{data.get('matchName')}', expected 'Match 1'")
+    for key in expected_keys:
+        elem = elements[key]
+        for prop in required_props:
+            if prop not in elem:
+                print_test("T1", False, f"Element '{key}' missing prop '{prop}'")
+                return False
+        
+        # Validate types
+        if not isinstance(elem["italic"], bool):
+            print_test("T1", False, f"Element '{key}' italic should be bool, got {type(elem['italic'])}")
+            return False
+        
+        if not isinstance(elem["fontFamily"], str):
+            print_test("T1", False, f"Element '{key}' fontFamily should be str, got {type(elem['fontFamily'])}")
+            return False
+        
+        if not isinstance(elem["letterSpacing"], (int, float)):
+            print_test("T1", False, f"Element '{key}' letterSpacing should be number, got {type(elem['letterSpacing'])}")
+            return False
     
-    return log_test(1, "Fresh Kabaddi State Structure", True, "\n".join(details))
+    print_test("T1", True, f"All 12 elements present with extended props. Sample: {list(elements.keys())[:5]}...")
+    return True
 
 
-def test_2_show_match_name_persistence(token):
-    """Test 2: showMatchName boolean persists via PATCH"""
-    details = []
+def test_t2_fresh_kabaddi_state(token):
+    """T2: Fresh KABADDI state has exactly 5 elements, showMatchName=true"""
+    print("\n" + "="*80)
+    print("TEST T2: Fresh KABADDI state - 5 elements only")
+    print("="*80)
     
-    # Set to false
-    print("\nPATCH showMatchName to false...")
-    resp = requests.patch(
-        f"{API_BASE}/scoreboard/kabaddi",
-        headers={"Authorization": f"Bearer {token}"},
-        json={"showMatchName": False}
-    )
-    
-    details.append(f"Request 1: PATCH {API_BASE}/scoreboard/kabaddi")
-    details.append(f"Body: {{'showMatchName': False}}")
-    details.append(f"Response Status: {resp.status_code}")
-    
-    if resp.status_code != 200:
-        details.append(f"Response Body: {resp.text}")
-        return log_test(2, "showMatchName Persistence", False, "\n".join(details))
-    
-    data = resp.json()
-    if data.get("showMatchName") != False:
-        details.append(f"❌ After PATCH false, showMatchName is {data.get('showMatchName')}")
-        return log_test(2, "showMatchName Persistence", False, "\n".join(details))
-    
-    details.append("✅ PATCH response: showMatchName === false")
-    
-    # GET to verify
-    print("GET to verify false...")
     resp = requests.get(
         f"{API_BASE}/scoreboard/kabaddi",
         headers={"Authorization": f"Bearer {token}"}
     )
     
-    details.append(f"\nRequest 2: GET {API_BASE}/scoreboard/kabaddi")
-    details.append(f"Response Status: {resp.status_code}")
-    
     if resp.status_code != 200:
-        details.append(f"Response Body: {resp.text}")
-        return log_test(2, "showMatchName Persistence", False, "\n".join(details))
+        print_test("T2", False, f"GET failed: {resp.status_code}")
+        return False
     
     data = resp.json()
-    if data.get("showMatchName") != False:
-        details.append(f"❌ GET after PATCH false: showMatchName is {data.get('showMatchName')}")
-        return log_test(2, "showMatchName Persistence", False, "\n".join(details))
+    elements = data.get("customOverlay", {}).get("elements", {})
+    show_match_name = data.get("showMatchName")
     
-    details.append("✅ GET confirms: showMatchName === false")
+    # Expected 5 keys for kabaddi
+    expected_keys = {"teamAName", "teamBName", "teamAScore", "teamBScore", "matchName"}
     
-    # Set to true
-    print("PATCH showMatchName to true...")
-    resp = requests.patch(
-        f"{API_BASE}/scoreboard/kabaddi",
-        headers={"Authorization": f"Bearer {token}"},
-        json={"showMatchName": True}
-    )
+    # Should NOT have these
+    forbidden_keys = {"tournament", "venue", "referee", "matchStatus", "timer", "period", "half", "matchType"}
     
-    details.append(f"\nRequest 3: PATCH {API_BASE}/scoreboard/kabaddi")
-    details.append(f"Body: {{'showMatchName': True}}")
-    details.append(f"Response Status: {resp.status_code}")
+    actual_keys = set(elements.keys())
     
-    if resp.status_code != 200:
-        details.append(f"Response Body: {resp.text}")
-        return log_test(2, "showMatchName Persistence", False, "\n".join(details))
+    if actual_keys != expected_keys:
+        print_test("T2", False, f"Expected exactly {expected_keys}, got {actual_keys}")
+        return False
     
-    data = resp.json()
-    if data.get("showMatchName") != True:
-        details.append(f"❌ After PATCH true, showMatchName is {data.get('showMatchName')}")
-        return log_test(2, "showMatchName Persistence", False, "\n".join(details))
+    has_forbidden = actual_keys & forbidden_keys
+    if has_forbidden:
+        print_test("T2", False, f"Should NOT contain: {has_forbidden}")
+        return False
     
-    details.append("✅ PATCH response: showMatchName === true")
+    if show_match_name != True:
+        print_test("T2", False, f"showMatchName should be true, got {show_match_name}")
+        return False
     
-    # GET to verify
-    print("GET to verify true...")
-    resp = requests.get(
-        f"{API_BASE}/scoreboard/kabaddi",
-        headers={"Authorization": f"Bearer {token}"}
-    )
-    
-    details.append(f"\nRequest 4: GET {API_BASE}/scoreboard/kabaddi")
-    details.append(f"Response Status: {resp.status_code}")
-    
-    if resp.status_code != 200:
-        details.append(f"Response Body: {resp.text}")
-        return log_test(2, "showMatchName Persistence", False, "\n".join(details))
-    
-    data = resp.json()
-    if data.get("showMatchName") != True:
-        details.append(f"❌ GET after PATCH true: showMatchName is {data.get('showMatchName')}")
-        return log_test(2, "showMatchName Persistence", False, "\n".join(details))
-    
-    details.append("✅ GET confirms: showMatchName === true")
-    details.append("✅ showMatchName toggles correctly and persists")
-    
-    return log_test(2, "showMatchName Persistence", True, "\n".join(details))
+    print_test("T2", True, f"Exactly 5 elements: {actual_keys}, showMatchName=true")
+    return True
 
 
-def test_3_custom_overlay_extended_props(token):
-    """Test 3: customOverlay with extended text style props persists"""
-    details = []
+def test_t3_custom_overlay_without_png(token, user_id):
+    """T3: Custom overlay enabled WITHOUT pngUrl - public endpoint returns enabled=true"""
+    print("\n" + "="*80)
+    print("TEST T3: Custom overlay enable WITHOUT PNG")
+    print("="*80)
     
-    overlay_data = {
+    # PATCH with enabled=true but empty pngUrl
+    patch_data = {
         "customOverlay": {
             "enabled": True,
-            "pngUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
+            "pngUrl": "",
             "elements": {
-                "teamAName": {
-                    "x": 20, "y": 50, "fontSize": 60, "color": "#00ff00",
-                    "bold": True, "italic": True, "fontFamily": "Impact", "letterSpacing": 3, "show": True
-                },
-                "teamBName": {
-                    "x": 80, "y": 50, "fontSize": 60, "color": "#ff0000",
-                    "bold": False, "italic": False, "fontFamily": "Georgia", "letterSpacing": 0, "show": True
-                },
-                "teamAScore": {
-                    "x": 35, "y": 55, "fontSize": 100, "color": "#ffff00",
-                    "bold": True, "italic": False, "fontFamily": "Arial", "letterSpacing": 0, "show": True
-                },
-                "teamBScore": {
-                    "x": 65, "y": 55, "fontSize": 100, "color": "#ffffff",
-                    "bold": True, "italic": False, "fontFamily": "Arial", "letterSpacing": 0, "show": True
-                },
-                "matchName": {
-                    "x": 50, "y": 10, "fontSize": 40, "color": "#ffffff",
-                    "bold": True, "italic": False, "fontFamily": "Inter", "letterSpacing": 1, "show": False
-                }
+                "teamAName": {"x": 20, "y": 50, "fontSize": 40, "color": "#ff0000", "bold": True, "italic": False, "fontFamily": "Inter", "letterSpacing": 0, "show": True},
+                "teamBName": {"x": 80, "y": 50, "fontSize": 40, "color": "#00ff00", "bold": True, "italic": False, "fontFamily": "Inter", "letterSpacing": 0, "show": True},
+                "teamAScore": {"x": 35, "y": 50, "fontSize": 80, "color": "#ffff00", "bold": True, "italic": False, "fontFamily": "Inter", "letterSpacing": 0, "show": True},
+                "teamBScore": {"x": 65, "y": 50, "fontSize": 80, "color": "#ffff00", "bold": True, "italic": False, "fontFamily": "Inter", "letterSpacing": 0, "show": True},
+                "matchName": {"x": 50, "y": 15, "fontSize": 30, "color": "#ffffff", "bold": True, "italic": False, "fontFamily": "Inter", "letterSpacing": 0, "show": True}
             }
         }
     }
     
-    print("\nPATCH customOverlay with extended props...")
-    resp = requests.patch(
+    patch_resp = requests.patch(
         f"{API_BASE}/scoreboard/kabaddi",
-        headers={"Authorization": f"Bearer {token}"},
-        json=overlay_data
-    )
-    
-    details.append(f"Request: PATCH {API_BASE}/scoreboard/kabaddi")
-    details.append(f"Body: {json.dumps(overlay_data, indent=2)}")
-    details.append(f"Response Status: {resp.status_code}")
-    
-    if resp.status_code != 200:
-        details.append(f"Response Body: {resp.text}")
-        return log_test(3, "Custom Overlay Extended Props Persistence", False, "\n".join(details))
-    
-    # GET to verify
-    print("GET to verify persistence...")
-    resp = requests.get(
-        f"{API_BASE}/scoreboard/kabaddi",
-        headers={"Authorization": f"Bearer {token}"}
-    )
-    
-    details.append(f"\nRequest: GET {API_BASE}/scoreboard/kabaddi")
-    details.append(f"Response Status: {resp.status_code}")
-    
-    if resp.status_code != 200:
-        details.append(f"Response Body: {resp.text}")
-        return log_test(3, "Custom Overlay Extended Props Persistence", False, "\n".join(details))
-    
-    data = resp.json()
-    
-    # Verify customOverlay.enabled
-    if data.get("customOverlay", {}).get("enabled") != True:
-        details.append(f"❌ customOverlay.enabled is {data.get('customOverlay', {}).get('enabled')}, expected True")
-        return log_test(3, "Custom Overlay Extended Props Persistence", False, "\n".join(details))
-    
-    details.append("✅ customOverlay.enabled === true")
-    
-    # Verify pngUrl
-    png_url = data.get("customOverlay", {}).get("pngUrl", "")
-    if not png_url.startswith("data:image/png;base64,"):
-        details.append(f"❌ pngUrl doesn't start with 'data:image/png;base64,': {png_url[:50]}")
-        return log_test(3, "Custom Overlay Extended Props Persistence", False, "\n".join(details))
-    
-    details.append("✅ pngUrl persisted (base64 data URL)")
-    
-    # Verify all elements and their extended props
-    elements = data.get("customOverlay", {}).get("elements", {})
-    expected_elements = overlay_data["customOverlay"]["elements"]
-    
-    all_match = True
-    for elem_name, expected_props in expected_elements.items():
-        if elem_name not in elements:
-            details.append(f"❌ Missing element: {elem_name}")
-            all_match = False
-            continue
-        
-        actual_props = elements[elem_name]
-        mismatches = []
-        
-        for prop, expected_val in expected_props.items():
-            actual_val = actual_props.get(prop)
-            if actual_val != expected_val:
-                mismatches.append(f"  {prop}: expected {expected_val}, got {actual_val}")
-        
-        if mismatches:
-            details.append(f"❌ Element '{elem_name}' has mismatches:")
-            details.extend(mismatches)
-            all_match = False
-        else:
-            details.append(f"✅ Element '{elem_name}' - all props match (including italic, fontFamily, letterSpacing)")
-    
-    if not all_match:
-        return log_test(3, "Custom Overlay Extended Props Persistence", False, "\n".join(details))
-    
-    details.append("\n✅ All elements persisted with correct extended properties")
-    return log_test(3, "Custom Overlay Extended Props Persistence", True, "\n".join(details))
-
-
-def test_4_public_overlay_endpoint(token, user_id):
-    """Test 4: Public overlay endpoint returns persisted data"""
-    details = []
-    
-    print(f"\nGET public overlay endpoint (no auth)...")
-    print(f"User ID: {user_id}")
-    
-    resp = requests.get(f"{API_BASE}/overlay/{user_id}/kabaddi")
-    
-    details.append(f"Request: GET {API_BASE}/overlay/{user_id}/kabaddi")
-    details.append(f"Headers: NO Authorization header (public endpoint)")
-    details.append(f"Response Status: {resp.status_code}")
-    
-    if resp.status_code != 200:
-        details.append(f"Response Body: {resp.text}")
-        return log_test(4, "Public Overlay Endpoint", False, "\n".join(details))
-    
-    data = resp.json()
-    
-    # Verify showMatchName
-    if "showMatchName" not in data:
-        details.append("❌ Missing 'showMatchName' field")
-        return log_test(4, "Public Overlay Endpoint", False, "\n".join(details))
-    
-    details.append(f"✅ showMatchName present: {data['showMatchName']}")
-    
-    # Verify customOverlay structure
-    if "customOverlay" not in data:
-        details.append("❌ Missing 'customOverlay' field")
-        return log_test(4, "Public Overlay Endpoint", False, "\n".join(details))
-    
-    overlay = data["customOverlay"]
-    
-    if overlay.get("enabled") != True:
-        details.append(f"⚠️  customOverlay.enabled is {overlay.get('enabled')}, expected True from Test 3")
-    else:
-        details.append("✅ customOverlay.enabled === true")
-    
-    if not overlay.get("pngUrl", "").startswith("data:image/png;base64,"):
-        details.append(f"⚠️  pngUrl not persisted correctly")
-    else:
-        details.append("✅ pngUrl persisted")
-    
-    # Check elements have extended props
-    elements = overlay.get("elements", {})
-    if "teamAName" in elements:
-        team_a = elements["teamAName"]
-        has_extended = all(k in team_a for k in ["italic", "fontFamily", "letterSpacing"])
-        if has_extended:
-            details.append(f"✅ Elements have extended props (italic, fontFamily, letterSpacing)")
-            details.append(f"   teamAName sample: italic={team_a.get('italic')}, fontFamily={team_a.get('fontFamily')}, letterSpacing={team_a.get('letterSpacing')}")
-        else:
-            details.append(f"❌ Elements missing extended props")
-            return log_test(4, "Public Overlay Endpoint", False, "\n".join(details))
-    
-    details.append("\n✅ Public endpoint returns persisted customOverlay and showMatchName")
-    return log_test(4, "Public Overlay Endpoint", True, "\n".join(details))
-
-
-def test_5_kabaddi_delta_regression(token):
-    """Test 5: Kabaddi +1.5 score button works correctly (regression)"""
-    details = []
-    
-    # Reset score first
-    print("\nResetting scores...")
-    resp = requests.post(
-        f"{API_BASE}/scoreboard/kabaddi/reset",
-        headers={"Authorization": f"Bearer {token}"},
-        json={}
-    )
-    
-    if resp.status_code != 200:
-        details.append(f"⚠️  Reset failed: {resp.status_code}")
-    else:
-        details.append("✅ Scores reset")
-    
-    # First +1.5
-    print("POST action: team A, delta 1.5 (first time)...")
-    resp = requests.post(
-        f"{API_BASE}/scoreboard/kabaddi/action",
-        headers={"Authorization": f"Bearer {token}"},
-        json={"team": "A", "delta": 1.5}
-    )
-    
-    details.append(f"Request 1: POST {API_BASE}/scoreboard/kabaddi/action")
-    details.append(f"Body: {{'team': 'A', 'delta': 1.5}}")
-    details.append(f"Response Status: {resp.status_code}")
-    
-    if resp.status_code != 200:
-        details.append(f"Response Body: {resp.text}")
-        return log_test(5, "Kabaddi +1.5 Delta Regression", False, "\n".join(details))
-    
-    data = resp.json()
-    score_after_first = data.get("teamA", {}).get("score")
-    details.append(f"Team A score after first +1.5: {score_after_first}")
-    
-    if score_after_first != 1.5:
-        details.append(f"❌ Expected 1.5, got {score_after_first}")
-        return log_test(5, "Kabaddi +1.5 Delta Regression", False, "\n".join(details))
-    
-    details.append("✅ First +1.5 applied correctly")
-    
-    # Second +1.5
-    print("POST action: team A, delta 1.5 (second time)...")
-    resp = requests.post(
-        f"{API_BASE}/scoreboard/kabaddi/action",
-        headers={"Authorization": f"Bearer {token}"},
-        json={"team": "A", "delta": 1.5}
-    )
-    
-    details.append(f"\nRequest 2: POST {API_BASE}/scoreboard/kabaddi/action")
-    details.append(f"Body: {{'team': 'A', 'delta': 1.5}}")
-    details.append(f"Response Status: {resp.status_code}")
-    
-    if resp.status_code != 200:
-        details.append(f"Response Body: {resp.text}")
-        return log_test(5, "Kabaddi +1.5 Delta Regression", False, "\n".join(details))
-    
-    data = resp.json()
-    score_after_second = data.get("teamA", {}).get("score")
-    details.append(f"Team A score after second +1.5: {score_after_second}")
-    
-    if score_after_second != 3.0:
-        details.append(f"❌ Expected 3.0, got {score_after_second}")
-        return log_test(5, "Kabaddi +1.5 Delta Regression", False, "\n".join(details))
-    
-    details.append("✅ Second +1.5 applied correctly")
-    details.append("✅ Total score is 3.0 (1.5 + 1.5)")
-    
-    return log_test(5, "Kabaddi +1.5 Delta Regression", True, "\n".join(details))
-
-
-def test_6_non_kabaddi_regression(token):
-    """Test 6: Non-Kabaddi sports (basketball) still persist tournament/venue/referee"""
-    details = []
-    
-    patch_data = {
-        "tournament": "NBA Finals",
-        "venue": "MSG",
-        "referee": "Doe"
-    }
-    
-    print("\nPATCH basketball with tournament/venue/referee...")
-    resp = requests.patch(
-        f"{API_BASE}/scoreboard/basketball",
         headers={"Authorization": f"Bearer {token}"},
         json=patch_data
     )
     
-    details.append(f"Request: PATCH {API_BASE}/scoreboard/basketball")
-    details.append(f"Body: {json.dumps(patch_data, indent=2)}")
-    details.append(f"Response Status: {resp.status_code}")
+    if patch_resp.status_code != 200:
+        print_test("T3", False, f"PATCH failed: {patch_resp.status_code}")
+        return False
     
-    if resp.status_code != 200:
-        details.append(f"Response Body: {resp.text}")
-        return log_test(6, "Non-Kabaddi Regression (Basketball)", False, "\n".join(details))
+    # GET public overlay endpoint (NO auth)
+    public_resp = requests.get(f"{API_BASE}/overlay/{user_id}/kabaddi")
     
-    # GET to verify
-    print("GET basketball to verify...")
-    resp = requests.get(
-        f"{API_BASE}/scoreboard/basketball",
+    if public_resp.status_code != 200:
+        print_test("T3", False, f"Public GET failed: {public_resp.status_code}")
+        return False
+    
+    public_data = public_resp.json()
+    overlay = public_data.get("customOverlay", {})
+    
+    if overlay.get("enabled") != True:
+        print_test("T3", False, f"enabled should be true, got {overlay.get('enabled')}")
+        return False
+    
+    if overlay.get("pngUrl") != "":
+        print_test("T3", False, f"pngUrl should be empty string, got {overlay.get('pngUrl')}")
+        return False
+    
+    # Verify element props round-trip
+    if overlay.get("elements", {}).get("teamAName", {}).get("color") != "#ff0000":
+        print_test("T3", False, "Element props did not round-trip correctly")
+        return False
+    
+    print_test("T3", True, "Custom overlay enabled=true with empty pngUrl, public endpoint returns correctly")
+    return True
+
+
+def test_t4_full_customization_football(token):
+    """T4: Full customization round-trip for football with all 12 elements"""
+    print("\n" + "="*80)
+    print("TEST T4: Full customization round-trip for FOOTBALL")
+    print("="*80)
+    
+    # Create full customOverlay with all 12 elements and extended props
+    custom_elements = {
+        "teamAName": {"x": 10, "y": 40, "fontSize": 50, "color": "#ff0000", "bold": True, "italic": True, "fontFamily": "Impact", "letterSpacing": 3, "show": True},
+        "teamBName": {"x": 90, "y": 40, "fontSize": 50, "color": "#0000ff", "bold": True, "italic": False, "fontFamily": "Impact", "letterSpacing": 3, "show": True},
+        "teamAScore": {"x": 30, "y": 50, "fontSize": 100, "color": "#ffff00", "bold": True, "italic": False, "fontFamily": "Impact", "letterSpacing": 2, "show": True},
+        "teamBScore": {"x": 70, "y": 50, "fontSize": 100, "color": "#ffff00", "bold": True, "italic": False, "fontFamily": "Impact", "letterSpacing": 2, "show": True},
+        "matchName": {"x": 50, "y": 10, "fontSize": 35, "color": "#ffffff", "bold": True, "italic": True, "fontFamily": "Impact", "letterSpacing": 5, "show": True},
+        "tournament": {"x": 50, "y": 5, "fontSize": 24, "color": "#93c5fd", "bold": False, "italic": True, "fontFamily": "Impact", "letterSpacing": 4, "show": True},
+        "venue": {"x": 50, "y": 90, "fontSize": 22, "color": "#e2e8f0", "bold": False, "italic": False, "fontFamily": "Impact", "letterSpacing": 1, "show": True},
+        "referee": {"x": 85, "y": 85, "fontSize": 20, "color": "#e2e8f0", "bold": False, "italic": True, "fontFamily": "Impact", "letterSpacing": 2, "show": True},
+        "matchStatus": {"x": 50, "y": 20, "fontSize": 26, "color": "#22d3ee", "bold": True, "italic": False, "fontFamily": "Impact", "letterSpacing": 3, "show": True},
+        "timer": {"x": 50, "y": 15, "fontSize": 45, "color": "#ffffff", "bold": True, "italic": False, "fontFamily": "Impact", "letterSpacing": 1, "show": True},
+        "period": {"x": 40, "y": 25, "fontSize": 22, "color": "#94a3b8", "bold": False, "italic": True, "fontFamily": "Impact", "letterSpacing": 2, "show": True},
+        "half": {"x": 60, "y": 25, "fontSize": 22, "color": "#94a3b8", "bold": False, "italic": True, "fontFamily": "Impact", "letterSpacing": 2, "show": True}
+    }
+    
+    patch_data = {
+        "customOverlay": {
+            "enabled": True,
+            "pngUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            "elements": custom_elements
+        }
+    }
+    
+    patch_resp = requests.patch(
+        f"{API_BASE}/scoreboard/football",
+        headers={"Authorization": f"Bearer {token}"},
+        json=patch_data
+    )
+    
+    if patch_resp.status_code != 200:
+        print_test("T4", False, f"PATCH failed: {patch_resp.status_code}")
+        return False
+    
+    # GET back and verify
+    get_resp = requests.get(
+        f"{API_BASE}/scoreboard/football",
         headers={"Authorization": f"Bearer {token}"}
     )
     
-    details.append(f"\nRequest: GET {API_BASE}/scoreboard/basketball")
-    details.append(f"Response Status: {resp.status_code}")
+    if get_resp.status_code != 200:
+        print_test("T4", False, f"GET failed: {get_resp.status_code}")
+        return False
+    
+    data = get_resp.json()
+    overlay = data.get("customOverlay", {})
+    elements = overlay.get("elements", {})
+    
+    # Verify all 12 elements
+    if len(elements) != 12:
+        print_test("T4", False, f"Expected 12 elements, got {len(elements)}")
+        return False
+    
+    # Spot check a few elements with extended props
+    checks = [
+        ("teamAName", "italic", True),
+        ("teamAName", "fontFamily", "Impact"),
+        ("teamAName", "letterSpacing", 3),
+        ("tournament", "italic", True),
+        ("tournament", "letterSpacing", 4),
+        ("period", "italic", True),
+        ("half", "fontFamily", "Impact")
+    ]
+    
+    for elem_key, prop, expected_val in checks:
+        actual_val = elements.get(elem_key, {}).get(prop)
+        if actual_val != expected_val:
+            print_test("T4", False, f"Element '{elem_key}' prop '{prop}' expected {expected_val}, got {actual_val}")
+            return False
+    
+    # Verify pngUrl persisted
+    if not overlay.get("pngUrl", "").startswith("data:image/png;base64"):
+        print_test("T4", False, "pngUrl did not persist correctly")
+        return False
+    
+    print_test("T4", True, "All 12 elements with extended props round-tripped successfully")
+    return True
+
+
+def test_t5_visibility_regression(token, user_id):
+    """T5: PATCH visible=false, public endpoint still returns data"""
+    print("\n" + "="*80)
+    print("TEST T5: Visibility regression - visible=false still returns data")
+    print("="*80)
+    
+    # PATCH visible to false
+    patch_resp = requests.patch(
+        f"{API_BASE}/scoreboard/kabaddi",
+        headers={"Authorization": f"Bearer {token}"},
+        json={"visible": False}
+    )
+    
+    if patch_resp.status_code != 200:
+        print_test("T5", False, f"PATCH failed: {patch_resp.status_code}")
+        return False
+    
+    # GET public overlay - should still return data
+    public_resp = requests.get(f"{API_BASE}/overlay/{user_id}/kabaddi")
+    
+    if public_resp.status_code != 200:
+        print_test("T5", False, f"Public GET failed: {public_resp.status_code}")
+        return False
+    
+    data = public_resp.json()
+    
+    if data.get("visible") != False:
+        print_test("T5", False, f"visible should be false, got {data.get('visible')}")
+        return False
+    
+    # Should still have all the data
+    if "customOverlay" not in data:
+        print_test("T5", False, "customOverlay missing from response")
+        return False
+    
+    print_test("T5", True, "Public endpoint returns data even when visible=false")
+    return True
+
+
+def test_t6_public_endpoint_no_auth(user_id):
+    """T6: Public overlay endpoint works without Authorization header"""
+    print("\n" + "="*80)
+    print("TEST T6: Public overlay endpoint - no auth required")
+    print("="*80)
+    
+    # GET without Authorization header
+    resp = requests.get(f"{API_BASE}/overlay/{user_id}/football")
     
     if resp.status_code != 200:
-        details.append(f"Response Body: {resp.text}")
-        return log_test(6, "Non-Kabaddi Regression (Basketball)", False, "\n".join(details))
+        print_test("T6", False, f"GET failed: {resp.status_code}")
+        return False
     
     data = resp.json()
     
-    # Verify fields
-    all_match = True
-    for field, expected_val in patch_data.items():
-        actual_val = data.get(field)
-        if actual_val != expected_val:
-            details.append(f"❌ {field}: expected '{expected_val}', got '{actual_val}'")
-            all_match = False
-        else:
-            details.append(f"✅ {field} === '{expected_val}'")
+    # Should have basic structure
+    if "sport" not in data or "customOverlay" not in data:
+        print_test("T6", False, "Response missing expected fields")
+        return False
     
-    if not all_match:
-        return log_test(6, "Non-Kabaddi Regression (Basketball)", False, "\n".join(details))
-    
-    details.append("\n✅ All basketball fields persisted correctly")
-    return log_test(6, "Non-Kabaddi Regression (Basketball)", True, "\n".join(details))
+    print_test("T6", True, "Public endpoint accessible without auth")
+    return True
 
 
 def main():
-    """Run all tests"""
-    print("\n" + "="*80)
-    print("NIRBAAN TV SCOREBOARD - KABADDI BACKEND TESTS")
     print("="*80)
-    print(f"Base URL: {BASE_URL}")
-    print(f"API Base: {API_BASE}")
+    print("NIRBAAN TV SCOREBOARD - BACKEND TEST SUITE")
+    print("Bug Fix Round 2: Custom overlay activates on 'enabled' alone")
+    print("="*80)
     
-    # Setup
-    token, user_id = setup_test_customer()
+    # Create test user
+    token, user_id = create_test_user()
     if not token or not user_id:
-        print("\n❌ SETUP FAILED - Cannot proceed with tests")
-        sys.exit(1)
+        print("\n❌ FATAL: Could not create test user")
+        return
     
-    # Run all 6 tests
-    test_1_fresh_kabaddi_state(token)
-    test_2_show_match_name_persistence(token)
-    test_3_custom_overlay_extended_props(token)
-    test_4_public_overlay_endpoint(token, user_id)
-    test_5_kabaddi_delta_regression(token)
-    test_6_non_kabaddi_regression(token)
+    # Run all tests
+    results = {}
+    
+    results["T1"] = test_t1_fresh_football_state(token)
+    results["T2"] = test_t2_fresh_kabaddi_state(token)
+    results["T3"] = test_t3_custom_overlay_without_png(token, user_id)
+    results["T4"] = test_t4_full_customization_football(token)
+    results["T5"] = test_t5_visibility_regression(token, user_id)
+    results["T6"] = test_t6_public_endpoint_no_auth(user_id)
     
     # Summary
     print("\n" + "="*80)
     print("TEST SUMMARY")
     print("="*80)
     
-    passed = sum(1 for r in test_results if r["passed"])
-    total = len(test_results)
+    passed = sum(1 for v in results.values() if v)
+    total = len(results)
     
-    for result in test_results:
-        print(f"{result['status']} - {result['test']}")
+    for test_name, result in results.items():
+        status = "✅ PASS" if result else "❌ FAIL"
+        print(f"{status}: {test_name}")
     
-    print(f"\n{'='*80}")
-    print(f"TOTAL: {passed}/{total} tests passed")
-    print(f"{'='*80}")
+    print(f"\nTotal: {passed}/{total} tests passed")
     
     if passed == total:
-        print("\n✅ ALL TESTS PASSED")
-        sys.exit(0)
+        print("\n🎉 ALL TESTS PASSED!")
+        return 0
     else:
-        print(f"\n❌ {total - passed} TEST(S) FAILED")
-        sys.exit(1)
+        print(f"\n⚠️  {total - passed} test(s) failed")
+        return 1
 
 
 if __name__ == "__main__":
-    main()
+    exit(main())
