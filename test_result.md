@@ -247,44 +247,42 @@ test_plan:
 agent_communication:
   - agent: "main"
     message: |
-      NEW BUG FIX (Round 2): User reported "Manage Overlay preview settings don't match actual OBS overlay display".
+      NEW BUG FIX (Round 3): User reported two small enhancements/fixes:
+      1. Text shadow should be REMOVED from Manage Overlay preview elements AND from actual OBS overlay Custom rendering.
+      2. In the per-element text settings cards, alongside labels like "Team A Name", "Team A Score", show the LIVE current value (e.g., "Current value: BENGAL WARRIORS", "Current value: 8").
 
-      Root causes fixed:
-      1. Overlay page: useCustom check now activates on `enabled` alone (previously required pngUrl too, so PNG-less custom overlays showed default instead).
-      2. Manage Overlay preview canvas: previously used arbitrary `fontSize / 3` for scaling elements. Now uses a real 1920x1080 stage scaled to fit via CSS transform (ResizeObserver measures container width and computes scale = previewWidth/1920). This makes preview PIXEL-ACCURATE to what OBS captures.
+      Files changed:
+      - /app/app/page.js (OverlayDesigner): textShadow set to 'none' in preview; per-element card header now displays "Current value: <live>".
+      - /app/app/overlay/[userId]/[sport]/page.js (CustomOverlay): textShadow set to 'none' in actual overlay output.
 
-      Backend behaviour to verify (no code changed for backend logic):
+      Backend behavior was NOT changed. All previously passing endpoints must continue to pass. Please run quick regression tests:
 
       SETUP:
-      - Base URL: value of NEXT_PUBLIC_BASE_URL from /app/.env (fallback http://localhost:3000)
-      - Auth: POST /api/auth/login with admin/admin123 to get JWT
-      - Create fresh customer via POST /api/admin/users {"username":"testuser_display_<ts>","password":"test123","expiryDate":<+7d ISO>}
-      - Login as customer to get their JWT
+      - Base URL: NEXT_PUBLIC_BASE_URL from /app/.env.
+      - Login as admin/admin123. Create a fresh customer via POST /api/admin/users if needed (username: "testuser_r3_<ts>", password: "test123", expiryDate: +7 days ISO).
+      - Login as customer to get JWT.
 
-      TESTS:
+      REGRESSION TESTS:
 
-      T1 (regression). NEW CUSTOMER FRESH FOOTBALL STATE — GET /api/scoreboard/football with customer token. Verify:
-         - customOverlay.elements has all 12 expected keys: teamAName, teamBName, teamAScore, teamBScore, matchName, tournament, venue, referee, matchStatus, timer, period, half
-         - Does NOT contain `matchType`
-         - Each element has full style props: x, y, fontSize, color, bold, italic (boolean, default false), fontFamily (string, default 'Inter'), letterSpacing (number, default 0), show (boolean)
+      R1. Auth: POST /api/auth/login with valid admin credentials returns token + user. Wrong password returns 401.
 
-      T2 (regression). NEW CUSTOMER FRESH KABADDI STATE — GET /api/scoreboard/kabaddi with customer token. Verify:
-         - customOverlay.elements has exactly 5 keys: teamAName, teamBName, teamAScore, teamBScore, matchName
-         - Does NOT contain: tournament, venue, referee, matchStatus, timer, period, half, matchType
-         - showMatchName === true
+      R2. Kabaddi fresh state (customer token): GET /api/scoreboard/kabaddi returns:
+          - showMatchName === true
+          - customOverlay.elements has exactly 5 keys: teamAName, teamBName, teamAScore, teamBScore, matchName
+          - No matchType
 
-      T3. CUSTOM OVERLAY ENABLE WITHOUT PNG — PATCH /api/scoreboard/kabaddi {"customOverlay": {"enabled": true, "pngUrl": "", "elements": {...user's positions...}}}. Then GET /api/overlay/{customerUserId}/kabaddi (PUBLIC, no auth). Verify:
-         - Response contains customOverlay.enabled === true
-         - customOverlay.pngUrl === ""
-         - All element props round-trip correctly
+      R3. Football fresh state (customer token): GET /api/scoreboard/football returns:
+          - customOverlay.elements has all 12 keys (teamAName, teamBName, teamAScore, teamBScore, matchName, tournament, venue, referee, matchStatus, timer, period, half)
+          - Each element has italic (bool), fontFamily (string), letterSpacing (number) with defaults
 
-      T4. FULL CUSTOMIZATION ROUND-TRIP for football — PATCH /api/scoreboard/football with customOverlay containing all 12 elements with extended style props (italic, fontFamily='Impact', letterSpacing=3, custom colors, positions). GET back and verify every single element and every prop persists exactly.
+      R4. Custom overlay round-trip (kabaddi): PATCH with customOverlay containing enabled=true, pngUrl="", and modified element positions/styles. Then GET and verify all values persist.
 
-      T5. VISIBILITY (regression). PATCH {"visible": false} — then GET /api/overlay/{userId}/kabaddi should still return the data (the client hides based on visible flag; server just returns everything).
+      R5. Kabaddi +1.5 delta: POST /api/scoreboard/kabaddi/action twice with delta=1.5. Verify teamA.score = 3.
 
-      T6. Public overlay endpoint tolerates missing auth — GET /api/overlay/{userId}/football with NO Authorization header. Should return 200 with the current state.
+      R6. Public overlay: GET /api/overlay/{userId}/kabaddi (no auth) returns the latest state.
 
-      Report PASS/FAIL for each. Do not modify code. Update test_result.md accordingly.
+      Report PASS/FAIL for each. Do NOT modify code. Update test_result.md with findings (agent: "testing"). Backend changes: none — all these should pass as-is.
+
 
 
   - agent: "testing"
@@ -329,4 +327,29 @@ agent_communication:
       
       All backend tasks remain working=true, needs_retesting=false.
       Backend is production-ready. No issues found.
+
+  - agent: "testing"
+    message: |
+      ✅ REGRESSION TEST ROUND 3 - ALL 6 BACKEND TESTS PASSED
+      
+      Executed all 6 regression tests (R1-R6) after frontend-only changes (textShadow removal, live value display in per-element labels).
+      Backend code unchanged since Round 2. Test customer: testuser_r3_20260728_115405.
+      
+      Test Results:
+      R1 ✅ PASS: Auth - Valid admin login (admin/admin123) returns token + user. Invalid password returns 401.
+      
+      R2 ✅ PASS: Fresh Kabaddi State - showMatchName=true, customOverlay.elements has exactly 5 keys (teamAName, teamBName, teamAScore, teamBScore, matchName), NO matchType key.
+      
+      R3 ✅ PASS: Fresh Football State - customOverlay.elements has all 12 keys (teamAName, teamBName, teamAScore, teamBScore, matchName, tournament, venue, referee, matchStatus, timer, period, half) with extended props (italic, fontFamily, letterSpacing) and correct types.
+      
+      R4 ✅ PASS: Custom Overlay Round-trip - PATCH with enabled=true and pngUrl="" persists correctly. All element extended props (italic, fontFamily, letterSpacing, custom positions/colors) round-trip successfully.
+      
+      R5 ✅ PASS: Kabaddi +1.5 Delta - Two POST /api/scoreboard/kabaddi/action with delta=1.5 correctly results in teamA.score=3.0.
+      
+      R6 ✅ PASS: Public Overlay Endpoint - GET /api/overlay/{userId}/kabaddi (no auth) returns complete state with custom overlay data.
+      
+      REGRESSION VERIFICATION: Frontend changes (textShadow removal, live value display) did NOT impact backend functionality. All APIs continue to work correctly.
+      
+      All backend tasks remain working=true, needs_retesting=false.
+      Backend regression clean. No issues found.
 

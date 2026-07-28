@@ -37,7 +37,7 @@ function CustomOverlay({ state }) {
           fontStyle: el.italic ? 'italic' : 'normal',
           fontFamily: el.fontFamily || 'Inter, sans-serif',
           letterSpacing: `${el.letterSpacing || 0}px`,
-          textShadow: '0 4px 20px rgba(0,0,0,0.9)', whiteSpace: 'nowrap', lineHeight: 1,
+          textShadow: 'none', whiteSpace: 'nowrap', lineHeight: 1,
         }}>{map[key]}</div>
       ))}
     </div>

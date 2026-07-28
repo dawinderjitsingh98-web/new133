@@ -410,7 +410,7 @@ function OverlayDesigner({ state, patch, sport }) {
                     fontStyle: el.italic ? 'italic' : 'normal',
                     fontFamily: el.fontFamily || 'Inter',
                     letterSpacing: `${el.letterSpacing || 0}px`,
-                    textShadow: '0 4px 20px rgba(0,0,0,0.9)', touchAction: 'none', whiteSpace: 'nowrap', lineHeight: 1,
+                    textShadow: 'none', touchAction: 'none', whiteSpace: 'nowrap', lineHeight: 1,
                     padding: '4px 8px',
                   }}>
                   {ELEMENT_PREVIEW[key]}
@@ -430,7 +430,10 @@ function OverlayDesigner({ state, patch, sport }) {
             {Object.entries(co.elements || {}).filter(([k]) => ELEMENT_LABELS[k]).map(([key, el]) => (
               <div key={key} className="p-4 rounded-lg bg-slate-950/80 border border-slate-800">
                 <div className="flex items-center justify-between mb-3">
-                  <span className="font-bold text-base text-blue-300">{ELEMENT_LABELS[key]}</span>
+                  <div className="flex flex-col">
+                    <span className="font-bold text-base text-blue-300">{ELEMENT_LABELS[key]}</span>
+                    <span className="text-sm text-slate-300 mt-0.5">Current value: <span className="font-semibold text-white">{ELEMENT_PREVIEW[key]}</span></span>
+                  </div>
                   <div className="flex items-center gap-2">
                     <span className="text-xs text-slate-400">{el.show ? 'Visible' : 'Hidden'}</span>
                     <Switch checked={el.show} onCheckedChange={(v) => updateElementImmediate(key, { show: v })} />
