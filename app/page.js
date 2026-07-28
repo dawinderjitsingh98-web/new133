@@ -561,7 +561,7 @@ function Scoreboard({ user, sport, onBack }) {
         <Tabs value={tab} onValueChange={setTab}>
           <TabsList className="grid grid-cols-3 max-w-2xl">
             <TabsTrigger value="control"><Zap className="w-4 h-4 mr-2" />Control</TabsTrigger>
-            <TabsTrigger value="overlay" disabled={user.role !== 'super_admin'}><Shield className="w-4 h-4 mr-2" />Manage Overlay {user.role !== 'super_admin' && '🔒'}</TabsTrigger>
+            <TabsTrigger value="overlay"><Shield className="w-4 h-4 mr-2" />Manage Overlay</TabsTrigger>
             <TabsTrigger value="obs"><ExternalLink className="w-4 h-4 mr-2" />OBS Link</TabsTrigger>
           </TabsList>
 
@@ -679,11 +679,7 @@ function Scoreboard({ user, sport, onBack }) {
           </TabsContent>
 
           <TabsContent value="overlay" className="mt-6">
-            {user.role === 'super_admin' ? (
-              <OverlayDesigner state={state} patch={patch} sport={sport} />
-            ) : (
-              <Card className="glass border-slate-800"><CardContent className="p-8 text-center text-slate-400">🔒 Only Super Admin can manage overlay design.</CardContent></Card>
-            )}
+            <OverlayDesigner state={state} patch={patch} sport={sport} />
           </TabsContent>
 
           <TabsContent value="obs" className="mt-6">
