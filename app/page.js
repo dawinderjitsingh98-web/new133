@@ -233,7 +233,9 @@ function TeamPanel({ team, teamKey, state, onScore, sportName }) {
       </CardHeader>
       <CardContent className="p-4 space-y-3">
         <Input placeholder="Team Name" value={team.name} onChange={(e) => onScore.update({ [teamKey === 'A' ? 'teamA' : 'teamB']: { ...team, name: e.target.value } })} className="bg-slate-900 border-slate-700 text-lg font-semibold" />
-        <Input placeholder="Logo URL (optional)" value={team.logo} onChange={(e) => onScore.update({ [teamKey === 'A' ? 'teamA' : 'teamB']: { ...team, logo: e.target.value } })} className="bg-slate-900 border-slate-700 text-xs" />
+        {sportName !== 'kabaddi' && (
+          <Input placeholder="Logo URL (optional)" value={team.logo} onChange={(e) => onScore.update({ [teamKey === 'A' ? 'teamA' : 'teamB']: { ...team, logo: e.target.value } })} className="bg-slate-900 border-slate-700 text-xs" />
+        )}
         {sportName === 'kabaddi' ? (
           <div className="grid grid-cols-3 gap-2">
             <ScoreButton variant="plus" onClick={() => onScore.action(teamKey, 1)}>+1</ScoreButton>
@@ -274,7 +276,6 @@ function OverlayDesigner({ state, patch, sport }) {
     teamAScore: 'Team A Score',
     teamBScore: 'Team B Score',
     matchName: 'Match Name',
-    matchType: 'Match Type',
   };
 
   const ELEMENT_PREVIEW = {
@@ -283,7 +284,6 @@ function OverlayDesigner({ state, patch, sport }) {
     teamAScore: (state.teamA?.score ?? 0) % 1 === 0 ? (state.teamA?.score ?? 0) : (state.teamA?.score).toFixed(1),
     teamBScore: (state.teamB?.score ?? 0) % 1 === 0 ? (state.teamB?.score ?? 0) : (state.teamB?.score).toFixed(1),
     matchName: state.matchName || 'Match',
-    matchType: state.matchType || 'League',
   };
 
   const uploadPng = async (file) => {
@@ -359,39 +359,63 @@ function OverlayDesigner({ state, patch, sport }) {
           </div>
 
           {/* Per-element controls */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {Object.entries(co.elements || {}).map(([key, el]) => (
-              <div key={key} className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="font-semibold text-sm text-blue-300">{ELEMENT_LABELS[key]}</span>
-                  <Switch checked={el.show} onCheckedChange={(v) => updateElementImmediate(key, { show: v })} />
+          <div className="space-y-3">
+            <div className="text-sm font-semibold text-blue-300 uppercase tracking-widest border-b border-slate-800 pb-2">Text Settings — Per Element</div>
+            {Object.entries(co.elements || {}).filter(([k]) => ELEMENT_LABELS[k]).map(([key, el]) => (
+              <div key={key} className="p-4 rounded-lg bg-slate-950/80 border border-slate-800">
+                <div className="flex items-center justify-between mb-3">
+                  <span className="font-bold text-base text-blue-300">{ELEMENT_LABELS[key]}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-400">{el.show ? 'Visible' : 'Hidden'}</span>
+                    <Switch checked={el.show} onCheckedChange={(v) => updateElementImmediate(key, { show: v })} />
+                  </div>
                 </div>
-                <div className="grid grid-cols-5 gap-2 text-xs items-end">
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                   <div>
-                    <Label className="text-xs">X %</Label>
-                    <Input type="number" value={Math.round(el.x)} onChange={(e) => updateElementImmediate(key, { x: Number(e.target.value) })} className="bg-slate-900 border-slate-700 h-8" />
+                    <Label className="text-xs">X Position (%)</Label>
+                    <Input type="number" min="0" max="100" value={Math.round(el.x)} onChange={(e) => updateElementImmediate(key, { x: Number(e.target.value) })} className="bg-slate-900 border-slate-700 h-9" />
                   </div>
                   <div>
-                    <Label className="text-xs">Y %</Label>
-                    <Input type="number" value={Math.round(el.y)} onChange={(e) => updateElementImmediate(key, { y: Number(e.target.value) })} className="bg-slate-900 border-slate-700 h-8" />
+                    <Label className="text-xs">Y Position (%)</Label>
+                    <Input type="number" min="0" max="100" value={Math.round(el.y)} onChange={(e) => updateElementImmediate(key, { y: Number(e.target.value) })} className="bg-slate-900 border-slate-700 h-9" />
                   </div>
                   <div>
-                    <Label className="text-xs">Size</Label>
-                    <Input type="number" value={el.fontSize} onChange={(e) => updateElementImmediate(key, { fontSize: Number(e.target.value) })} className="bg-slate-900 border-slate-700 h-8" />
+                    <Label className="text-xs">Font Size (px)</Label>
+                    <Input type="number" min="8" max="300" value={el.fontSize} onChange={(e) => updateElementImmediate(key, { fontSize: Number(e.target.value) })} className="bg-slate-900 border-slate-700 h-9" />
                   </div>
                   <div>
-                    <Label className="text-xs">Color</Label>
-                    <input type="color" value={el.color} onChange={(e) => updateElementImmediate(key, { color: e.target.value })} className="w-full h-8 rounded bg-slate-900 border border-slate-700" />
+                    <Label className="text-xs">Text Color</Label>
+                    <input type="color" value={el.color} onChange={(e) => updateElementImmediate(key, { color: e.target.value })} className="w-full h-9 rounded bg-slate-900 border border-slate-700 cursor-pointer" />
+                  </div>
+                  <div>
+                    <Label className="text-xs">Font Family</Label>
+                    <select value={el.fontFamily || 'Inter'} onChange={(e) => updateElementImmediate(key, { fontFamily: e.target.value })} className="w-full h-9 bg-slate-900 border border-slate-700 rounded px-2 text-sm">
+                      <option value="Inter">Inter</option>
+                      <option value="Arial">Arial</option>
+                      <option value="Georgia">Georgia</option>
+                      <option value="Impact">Impact</option>
+                      <option value="Verdana">Verdana</option>
+                      <option value="Courier New">Courier</option>
+                      <option value="Times New Roman">Times</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label className="text-xs">Letter Spacing (px)</Label>
+                    <Input type="number" step="0.5" value={el.letterSpacing || 0} onChange={(e) => updateElementImmediate(key, { letterSpacing: Number(e.target.value) })} className="bg-slate-900 border-slate-700 h-9" />
                   </div>
                   <div className="flex flex-col">
                     <Label className="text-xs">Bold</Label>
-                    <div className="h-8 flex items-center"><Switch checked={el.bold} onCheckedChange={(v) => updateElementImmediate(key, { bold: v })} /></div>
+                    <div className="h-9 flex items-center"><Switch checked={el.bold} onCheckedChange={(v) => updateElementImmediate(key, { bold: v })} /></div>
+                  </div>
+                  <div className="flex flex-col">
+                    <Label className="text-xs">Italic</Label>
+                    <div className="h-9 flex items-center"><Switch checked={el.italic || false} onCheckedChange={(v) => updateElementImmediate(key, { italic: v })} /></div>
                   </div>
                 </div>
               </div>
             ))}
           </div>
-          <p className="text-xs text-slate-500">💡 Drag any element on the preview to reposition it. Toggle "Use Custom Overlay" to switch between default & custom design on OBS. Changes save automatically.</p>
+          <p className="text-xs text-slate-500">💡 Drag any element on the preview to reposition it, or use inputs above. Toggle "Use Custom Overlay" to switch between default & custom design on OBS. Changes save automatically.</p>
         </CardContent>
       </Card>
     </div>
@@ -477,9 +501,12 @@ function Scoreboard({ user, sport, onBack }) {
             <Card className="glass border-slate-800">
               <CardHeader><CardTitle>Match Information</CardTitle></CardHeader>
               {sport.id === 'kabaddi' ? (
-                <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <div><Label>Match Name</Label><Input value={state.matchName} onChange={(e) => patch({ matchName: e.target.value })} className="bg-slate-900 border-slate-700" /></div>
-                  <div><Label>Match Type</Label><Input value={state.matchType || ''} onChange={(e) => patch({ matchType: e.target.value })} placeholder="e.g. League, Final, Semi-Final" className="bg-slate-900 border-slate-700" /></div>
+                <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                  <div className="md:col-span-2"><Label>Match Name</Label><Input value={state.matchName} onChange={(e) => patch({ matchName: e.target.value })} className="bg-slate-900 border-slate-700" /></div>
+                  <div className="flex items-center gap-3 p-3 rounded-md bg-slate-950 border border-slate-800 h-10">
+                    <Switch checked={state.showMatchName !== false} onCheckedChange={(v) => patch({ showMatchName: v })} />
+                    <span className="text-sm">{state.showMatchName !== false ? 'Match Name: Visible' : 'Match Name: Hidden'}</span>
+                  </div>
                 </CardContent>
               ) : (
                 <CardContent className="grid grid-cols-1 md:grid-cols-4 gap-3">

@@ -23,10 +23,13 @@ function CustomOverlay({ state }) {
   return (
     <div className="absolute inset-0" style={{ width: 1920, height: 1080 }}>
       {co.pngUrl && <img src={co.pngUrl} alt="" className="absolute inset-0 w-full h-full object-contain" draggable={false} />}
-      {Object.entries(co.elements || {}).map(([key, el]) => el.show && (
+      {Object.entries(co.elements || {}).map(([key, el]) => el.show && map[key] !== undefined && (
         <div key={key} className="absolute" style={{
           left: `${el.x}%`, top: `${el.y}%`, transform: 'translate(-50%, -50%)',
           color: el.color, fontSize: `${el.fontSize}px`, fontWeight: el.bold ? 900 : 500,
+          fontStyle: el.italic ? 'italic' : 'normal',
+          fontFamily: el.fontFamily || 'Inter, sans-serif',
+          letterSpacing: `${el.letterSpacing || 0}px`,
           textShadow: '0 4px 20px rgba(0,0,0,0.9)', whiteSpace: 'nowrap', lineHeight: 1,
         }}>{map[key]}</div>
       ))}
@@ -42,16 +45,17 @@ function DefaultOverlay({ state }) {
   return (
     <>
       {/* Top match banner */}
-      <div className="absolute top-6 left-1/2 -translate-x-1/2 flex items-center gap-4">
-        <div className="px-6 py-2 rounded-full bg-black/70 backdrop-blur border border-blue-500/40 text-white">
-          {!isKabaddi && <div className="text-xs uppercase tracking-widest text-blue-300">{s.tournament}</div>}
-          <div className="text-sm text-center font-semibold">
-            {s.matchName}
-            {isKabaddi && s.matchType && <span className="text-blue-300"> • {s.matchType}</span>}
-            {!isKabaddi && s.venue && <> • {s.venue}</>}
+      {(s.showMatchName !== false && s.matchName) && (
+        <div className="absolute top-6 left-1/2 -translate-x-1/2 flex items-center gap-4">
+          <div className="px-6 py-2 rounded-full bg-black/70 backdrop-blur border border-blue-500/40 text-white">
+            {!isKabaddi && <div className="text-xs uppercase tracking-widest text-blue-300">{s.tournament}</div>}
+            <div className="text-sm text-center font-semibold">
+              {s.matchName}
+              {!isKabaddi && s.venue && <> • {s.venue}</>}
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Main scoreboard */}
       <div className="absolute top-24 left-1/2 -translate-x-1/2 flex items-stretch shadow-2xl overflow-hidden rounded-2xl border border-blue-500/40" style={{ minWidth: 900 }}>
