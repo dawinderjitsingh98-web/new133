@@ -78,13 +78,24 @@ export default function OverlayPage({ params }) {
 
       {/* Scrolling text lines at bottom */}
       <div className="absolute bottom-0 left-0 right-0">
-        {s.scrolling.filter((l) => l.enabled && l.text).map((line, i) => (
-          <div key={i} className="overflow-hidden whitespace-nowrap" style={{ background: line.bg, color: line.color }}>
-            <span className={`marquee ${line.direction === 'right' ? 'reverse' : ''}`} style={{ animationDuration: `${line.speed}s`, fontSize: line.size, fontWeight: line.bold ? 800 : 500, padding: '8px 0' }}>
-              {line.text}&nbsp;&nbsp;•&nbsp;&nbsp;{line.text}&nbsp;&nbsp;•&nbsp;&nbsp;{line.text}&nbsp;&nbsp;•&nbsp;&nbsp;
-            </span>
-          </div>
-        ))}
+        {s.scrolling.filter((l) => l.enabled && l.text).map((line, i) => {
+          // Convert hex + opacity to rgba
+          const hexToRgba = (hex, alpha) => {
+            const h = (hex || '#000000').replace('#', '');
+            const bigint = parseInt(h.length === 3 ? h.split('').map(c => c + c).join('') : h, 16);
+            const r = (bigint >> 16) & 255, g = (bigint >> 8) & 255, b = bigint & 255;
+            return `rgba(${r},${g},${b},${alpha})`;
+          };
+          const bgRgba = hexToRgba(line.bg, line.bgOpacity ?? 0.85);
+          const textRgba = hexToRgba(line.color, line.textOpacity ?? 1);
+          return (
+            <div key={i} className="overflow-hidden whitespace-nowrap" style={{ background: bgRgba }}>
+              <span className={`marquee ${line.direction === 'right' ? 'reverse' : ''}`} style={{ animationDuration: `${line.speed}s`, fontSize: line.size, fontWeight: line.bold ? 800 : 500, padding: '8px 0', color: textRgba }}>
+                {line.text}&nbsp;&nbsp;•&nbsp;&nbsp;{line.text}&nbsp;&nbsp;•&nbsp;&nbsp;{line.text}&nbsp;&nbsp;•&nbsp;&nbsp;
+              </span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

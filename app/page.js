@@ -242,6 +242,12 @@ function TeamPanel({ team, teamKey, state, onScore, sportName }) {
           <ScoreButton variant="minus" onClick={() => onScore.action(teamKey, -2)}>-2</ScoreButton>
           <ScoreButton variant="minus" onClick={() => onScore.action(teamKey, -3)}>-3</ScoreButton>
         </div>
+        {sportName === 'kabaddi' && (
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={() => onScore.action(teamKey, 1.5)} className="h-12 rounded-xl font-bold text-lg bg-gradient-to-br from-orange-500 to-amber-600 hover:from-orange-400 hover:to-amber-500 shadow-lg shadow-orange-900/40 active:scale-95 transition-all">+1.5</button>
+            <button onClick={() => onScore.action(teamKey, -1.5)} className="h-12 rounded-xl font-bold text-lg bg-gradient-to-br from-orange-700 to-amber-800 hover:from-orange-600 hover:to-amber-700 shadow-lg shadow-orange-900/40 active:scale-95 transition-all">-1.5</button>
+          </div>
+        )}
         <div className="flex gap-2">
           <Input type="number" placeholder="Custom" id={`custom-${teamKey}`} className="bg-slate-900 border-slate-700" />
           <Button variant="outline" onClick={() => { const v = Number(document.getElementById(`custom-${teamKey}`).value); if (v) onScore.action(teamKey, v); }}>Add</Button>
@@ -372,20 +378,58 @@ function Scoreboard({ user, sport, onBack }) {
             {/* Scrolling text */}
             <Card className="glass border-slate-800">
               <CardHeader><CardTitle>Scrolling Text (3 lines)</CardTitle></CardHeader>
-              <CardContent className="space-y-3">
-                {state.scrolling.map((line, i) => (
-                  <div key={i} className="grid grid-cols-12 gap-2 items-center">
-                    <div className="col-span-1 flex items-center gap-2"><Switch checked={line.enabled} onCheckedChange={(v) => { const arr = [...state.scrolling]; arr[i] = { ...line, enabled: v }; patch({ scrolling: arr }); }} /></div>
-                    <Input className="col-span-6 bg-slate-900 border-slate-700" value={line.text} onChange={(e) => { const arr = [...state.scrolling]; arr[i] = { ...line, text: e.target.value }; patch({ scrolling: arr }); }} placeholder={`Line ${i + 1} text`} />
-                    <select value={line.direction} onChange={(e) => { const arr = [...state.scrolling]; arr[i] = { ...line, direction: e.target.value }; patch({ scrolling: arr }); }} className="col-span-2 bg-slate-900 border border-slate-700 rounded h-10 px-2 text-sm">
-                      <option value="left">← Left</option><option value="right">Right →</option>
-                    </select>
-                    <Input type="number" className="col-span-1 bg-slate-900 border-slate-700" value={line.speed} onChange={(e) => { const arr = [...state.scrolling]; arr[i] = { ...line, speed: Number(e.target.value) }; patch({ scrolling: arr }); }} />
-                    <input type="color" className="col-span-1 h-10 rounded bg-slate-900 border border-slate-700" value={line.color} onChange={(e) => { const arr = [...state.scrolling]; arr[i] = { ...line, color: e.target.value }; patch({ scrolling: arr }); }} />
-                    <input type="color" className="col-span-1 h-10 rounded bg-slate-900 border border-slate-700" value={line.bg} onChange={(e) => { const arr = [...state.scrolling]; arr[i] = { ...line, bg: e.target.value }; patch({ scrolling: arr }); }} />
-                  </div>
-                ))}
-                <p className="text-xs text-slate-500">Speed = seconds per full scroll. Colors: text & background.</p>
+              <CardContent className="space-y-4">
+                {state.scrolling.map((line, i) => {
+                  const upd = (patchObj) => { const arr = [...state.scrolling]; arr[i] = { ...line, ...patchObj }; patch({ scrolling: arr }); };
+                  return (
+                    <div key={i} className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3">
+                      <div className="flex items-center gap-3">
+                        <Switch checked={line.enabled} onCheckedChange={(v) => upd({ enabled: v })} />
+                        <span className="text-sm font-semibold text-blue-300">Line {i + 1}</span>
+                        <Input className="flex-1 bg-slate-900 border-slate-700" value={line.text} onChange={(e) => upd({ text: e.target.value })} placeholder={`Line ${i + 1} text`} />
+                      </div>
+                      <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+                        <div>
+                          <Label className="text-xs">Direction</Label>
+                          <select value={line.direction} onChange={(e) => upd({ direction: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded h-9 px-2 text-sm">
+                            <option value="left">← Left</option><option value="right">Right →</option>
+                          </select>
+                        </div>
+                        <div>
+                          <Label className="text-xs">Speed (s)</Label>
+                          <Input type="number" className="bg-slate-900 border-slate-700 h-9" value={line.speed} onChange={(e) => upd({ speed: Number(e.target.value) })} />
+                        </div>
+                        <div>
+                          <Label className="text-xs">Size (px)</Label>
+                          <Input type="number" className="bg-slate-900 border-slate-700 h-9" value={line.size} onChange={(e) => upd({ size: Number(e.target.value) })} />
+                        </div>
+                        <div>
+                          <Label className="text-xs">Bold</Label>
+                          <div className="h-9 flex items-center"><Switch checked={line.bold} onCheckedChange={(v) => upd({ bold: v })} /></div>
+                        </div>
+                        <div>
+                          <Label className="text-xs">Text Color</Label>
+                          <input type="color" className="w-full h-9 rounded bg-slate-900 border border-slate-700" value={line.color} onChange={(e) => upd({ color: e.target.value })} />
+                        </div>
+                        <div>
+                          <Label className="text-xs">BG Color</Label>
+                          <input type="color" className="w-full h-9 rounded bg-slate-900 border border-slate-700" value={line.bg} onChange={(e) => upd({ bg: e.target.value })} />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <Label className="text-xs flex justify-between">Text Opacity <span className="text-blue-300">{Math.round((line.textOpacity ?? 1) * 100)}%</span></Label>
+                          <input type="range" min="0" max="100" value={Math.round((line.textOpacity ?? 1) * 100)} onChange={(e) => upd({ textOpacity: Number(e.target.value) / 100 })} className="w-full accent-blue-500" />
+                        </div>
+                        <div>
+                          <Label className="text-xs flex justify-between">Background Opacity <span className="text-blue-300">{Math.round((line.bgOpacity ?? 0.85) * 100)}%</span></Label>
+                          <input type="range" min="0" max="100" value={Math.round((line.bgOpacity ?? 0.85) * 100)} onChange={(e) => upd({ bgOpacity: Number(e.target.value) / 100 })} className="w-full accent-blue-500" />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+                <p className="text-xs text-slate-500">Speed = seconds per full scroll. Opacity 0% = fully transparent, 100% = solid.</p>
               </CardContent>
             </Card>
           </TabsContent>
