@@ -1,0 +1,456 @@
+'use client';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Badge } from '@/components/ui/badge';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogTrigger } from '@/components/ui/dialog';
+import { Switch } from '@/components/ui/switch';
+import { LogOut, Trophy, Users, Copy, ExternalLink, RotateCcw, RotateCw, ArrowLeftRight, Eye, EyeOff, Play, Pause, Plus, Minus, Zap, Shield, Activity } from 'lucide-react';
+
+const SPORTS = [
+  { id: 'kabaddi', name: 'Kabaddi', emoji: '🤼', gradient: 'from-orange-500 to-red-600' },
+  { id: 'basketball', name: 'Basketball', emoji: '🏀', gradient: 'from-amber-500 to-orange-600' },
+  { id: 'football', name: 'Football', emoji: '⚽', gradient: 'from-emerald-500 to-green-700' },
+  { id: 'volleyball', name: 'Volleyball', emoji: '🏐', gradient: 'from-yellow-400 to-amber-600' },
+  { id: 'cricket', name: 'Cricket', emoji: '🏏', gradient: 'from-sky-500 to-blue-700' },
+];
+
+function api(path, opts = {}) {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('tv_token') : null;
+  return fetch(`/api${path}`, {
+    ...opts,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(opts.headers || {}),
+    },
+  }).then(async (r) => {
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error || 'Error');
+    return data;
+  });
+}
+
+function LoginScreen({ onLogin }) {
+  const [username, setUsername] = useState('admin');
+  const [password, setPassword] = useState('admin123');
+  const [loading, setLoading] = useState(false);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      const { token, user } = await api('/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) });
+      localStorage.setItem('tv_token', token);
+      onLogin(user);
+      toast.success(`Welcome, ${user.username}`);
+    } catch (e) { toast.error(e.message); } finally { setLoading(false); }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-950 via-blue-950/40 to-slate-950 relative overflow-hidden">
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.15),transparent_50%)]" />
+      <div className="absolute top-1/4 -left-32 w-96 h-96 bg-blue-600/20 rounded-full blur-3xl" />
+      <div className="absolute bottom-1/4 -right-32 w-96 h-96 bg-purple-600/20 rounded-full blur-3xl" />
+      <Card className="w-full max-w-md glass border-blue-500/20 relative z-10">
+        <CardHeader className="text-center">
+          <div className="mx-auto w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center mb-3 glow-blue">
+            <Trophy className="w-8 h-8 text-white" />
+          </div>
+          <CardTitle className="text-3xl font-bold tracking-tight text-glow">NIRBAAN TV</CardTitle>
+          <CardDescription className="text-blue-300/80">Professional Live Scoreboard System</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={submit} className="space-y-4">
+            <div>
+              <Label className="text-slate-300">Username</Label>
+              <Input value={username} onChange={(e) => setUsername(e.target.value)} className="bg-slate-900/60 border-slate-700 mt-1" />
+            </div>
+            <div>
+              <Label className="text-slate-300">Password</Label>
+              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="bg-slate-900/60 border-slate-700 mt-1" />
+            </div>
+            <Button disabled={loading} className="w-full bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 h-11 text-base font-semibold">
+              {loading ? 'Signing in...' : 'Sign In'}
+            </Button>
+            <p className="text-xs text-center text-slate-500 pt-2">Default admin: <span className="text-blue-400">admin / admin123</span></p>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function Dashboard({ user, onSelectSport, onLogout, onOpenUsers }) {
+  return (
+    <div className="min-h-screen">
+      <header className="border-b border-slate-800 bg-slate-950/80 backdrop-blur sticky top-0 z-40">
+        <div className="container flex items-center justify-between h-16">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 flex items-center justify-center glow-blue"><Trophy className="w-5 h-5" /></div>
+            <div>
+              <div className="font-bold tracking-wide">NIRBAAN TV</div>
+              <div className="text-xs text-slate-400">Scoreboard Manager</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <Badge variant="outline" className="border-blue-500/40 text-blue-300">{user.role === 'super_admin' ? 'Super Admin' : 'Customer'}</Badge>
+            <span className="text-sm text-slate-300">{user.username}</span>
+            {user.role === 'super_admin' && (
+              <Button variant="outline" size="sm" onClick={onOpenUsers}><Users className="w-4 h-4 mr-2" />Users</Button>
+            )}
+            <Button variant="ghost" size="sm" onClick={onLogout}><LogOut className="w-4 h-4 mr-2" />Logout</Button>
+          </div>
+        </div>
+      </header>
+      <main className="container py-10">
+        <div className="mb-8">
+          <h1 className="text-4xl font-bold tracking-tight">Choose Your Sport</h1>
+          <p className="text-slate-400 mt-2">Select a sport to open its professional scoreboard controller.</p>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {SPORTS.map((s) => (
+            <button key={s.id} onClick={() => onSelectSport(s)} className="group text-left">
+              <Card className="glass border-slate-800 hover:border-blue-500/50 transition-all hover:-translate-y-1 hover:glow-blue duration-300 overflow-hidden">
+                <div className={`h-32 bg-gradient-to-br ${s.gradient} flex items-center justify-center text-7xl`}>{s.emoji}</div>
+                <CardContent className="p-5">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-xl font-bold">{s.name}</div>
+                      <div className="text-xs text-slate-400 mt-1">Live Broadcast Ready</div>
+                    </div>
+                    <Activity className="w-5 h-5 text-blue-400 group-hover:scale-125 transition" />
+                  </div>
+                </CardContent>
+              </Card>
+            </button>
+          ))}
+        </div>
+      </main>
+    </div>
+  );
+}
+
+function UsersDialog({ open, onClose }) {
+  const [users, setUsers] = useState([]);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [expiry, setExpiry] = useState('30');
+
+  const load = useCallback(async () => {
+    try { const { users } = await api('/admin/users'); setUsers(users); } catch (e) { toast.error(e.message); }
+  }, []);
+  useEffect(() => { if (open) load(); }, [open, load]);
+
+  const create = async () => {
+    try {
+      let expiryDate = null;
+      if (expiry !== 'never') {
+        const days = { '1': 1, '7': 7, '15': 15, '30': 30, '90': 90, '365': 365 }[expiry] || Number(expiry);
+        expiryDate = new Date(Date.now() + days * 86400000).toISOString();
+      }
+      await api('/admin/users', { method: 'POST', body: JSON.stringify({ username, password, expiryDate }) });
+      setUsername(''); setPassword('');
+      toast.success('Customer created');
+      load();
+    } catch (e) { toast.error(e.message); }
+  };
+
+  const toggle = async (u) => { await api(`/admin/users/${u.id}`, { method: 'PATCH', body: JSON.stringify({ active: !u.active }) }); load(); };
+  const del = async (u) => { if (!confirm(`Delete ${u.username}?`)) return; await api(`/admin/users/${u.id}`, { method: 'DELETE' }); load(); };
+  const resetPw = async (u) => { const pw = prompt('New password:'); if (!pw) return; await api(`/admin/users/${u.id}`, { method: 'PATCH', body: JSON.stringify({ password: pw }) }); toast.success('Password reset'); };
+  const extend = async (u, days) => { const d = new Date(Date.now() + days * 86400000).toISOString(); await api(`/admin/users/${u.id}`, { method: 'PATCH', body: JSON.stringify({ expiryDate: d }) }); load(); toast.success(`Extended ${days} days`); };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-3xl bg-slate-900 border-slate-800">
+        <DialogHeader><DialogTitle className="flex items-center gap-2"><Users className="w-5 h-5 text-blue-400" />Customer Management</DialogTitle></DialogHeader>
+        <div className="space-y-4">
+          <Card className="bg-slate-950 border-slate-800">
+            <CardHeader><CardTitle className="text-base">Create Customer</CardTitle></CardHeader>
+            <CardContent className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <Input placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} className="bg-slate-900 border-slate-700" />
+              <Input placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} className="bg-slate-900 border-slate-700" />
+              <select value={expiry} onChange={(e) => setExpiry(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-md px-3 text-sm">
+                <option value="1">24 Hours</option>
+                <option value="7">7 Days</option>
+                <option value="15">15 Days</option>
+                <option value="30">30 Days</option>
+                <option value="90">90 Days</option>
+                <option value="365">1 Year</option>
+                <option value="never">Never</option>
+              </select>
+              <Button onClick={create} className="bg-blue-600 hover:bg-blue-500"><Plus className="w-4 h-4 mr-1" />Create</Button>
+            </CardContent>
+          </Card>
+          <div className="max-h-80 overflow-y-auto space-y-2">
+            {users.map((u) => {
+              const expired = u.expiryDate && new Date(u.expiryDate) < new Date();
+              return (
+                <div key={u.id} className="flex items-center justify-between p-3 rounded-lg bg-slate-950 border border-slate-800">
+                  <div>
+                    <div className="font-medium flex items-center gap-2">{u.username}
+                      {!u.active && <Badge variant="destructive">Disabled</Badge>}
+                      {expired && <Badge variant="destructive">Expired</Badge>}
+                      {u.active && !expired && <Badge className="bg-emerald-600">Active</Badge>}
+                    </div>
+                    <div className="text-xs text-slate-400">Expires: {u.expiryDate ? new Date(u.expiryDate).toLocaleString() : 'Never'}</div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" onClick={() => extend(u, 30)}>+30d</Button>
+                    <Button size="sm" variant="outline" onClick={() => resetPw(u)}>Reset PW</Button>
+                    <Button size="sm" variant="outline" onClick={() => toggle(u)}>{u.active ? 'Disable' : 'Enable'}</Button>
+                    <Button size="sm" variant="destructive" onClick={() => del(u)}>Delete</Button>
+                  </div>
+                </div>
+              );
+            })}
+            {users.length === 0 && <div className="text-center text-slate-500 py-8">No customers yet</div>}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ScoreButton({ children, onClick, variant = 'default', className = '' }) {
+  return <button onClick={onClick} className={`h-14 rounded-xl font-bold text-lg transition-all active:scale-95 ${variant === 'plus' ? 'bg-gradient-to-br from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 shadow-lg shadow-emerald-900/50' : variant === 'minus' ? 'bg-gradient-to-br from-rose-500 to-rose-700 hover:from-rose-400 hover:to-rose-600 shadow-lg shadow-rose-900/50' : 'bg-slate-800 hover:bg-slate-700'} ${className}`}>{children}</button>;
+}
+
+function TeamPanel({ team, teamKey, state, onScore, sportName }) {
+  const color = teamKey === 'A' ? 'from-blue-500 to-indigo-700' : 'from-red-500 to-pink-700';
+  return (
+    <Card className="glass border-slate-800">
+      <CardHeader className={`bg-gradient-to-r ${color} rounded-t-xl`}>
+        <CardTitle className="flex items-center justify-between">
+          <span className="text-lg">TEAM {teamKey}</span>
+          <span className="text-5xl font-black tabular-nums">{team.score % 1 === 0 ? team.score : team.score.toFixed(1)}</span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="p-4 space-y-3">
+        <Input placeholder="Team Name" value={team.name} onChange={(e) => onScore.update({ [teamKey === 'A' ? 'teamA' : 'teamB']: { ...team, name: e.target.value } })} className="bg-slate-900 border-slate-700 text-lg font-semibold" />
+        <Input placeholder="Logo URL (optional)" value={team.logo} onChange={(e) => onScore.update({ [teamKey === 'A' ? 'teamA' : 'teamB']: { ...team, logo: e.target.value } })} className="bg-slate-900 border-slate-700 text-xs" />
+        <div className="grid grid-cols-3 gap-2">
+          <ScoreButton variant="plus" onClick={() => onScore.action(teamKey, 1)}>+1</ScoreButton>
+          <ScoreButton variant="plus" onClick={() => onScore.action(teamKey, 2)}>+2</ScoreButton>
+          <ScoreButton variant="plus" onClick={() => onScore.action(teamKey, 3)}>+3</ScoreButton>
+          <ScoreButton variant="minus" onClick={() => onScore.action(teamKey, -1)}>-1</ScoreButton>
+          <ScoreButton variant="minus" onClick={() => onScore.action(teamKey, -2)}>-2</ScoreButton>
+          <ScoreButton variant="minus" onClick={() => onScore.action(teamKey, -3)}>-3</ScoreButton>
+        </div>
+        <div className="flex gap-2">
+          <Input type="number" placeholder="Custom" id={`custom-${teamKey}`} className="bg-slate-900 border-slate-700" />
+          <Button variant="outline" onClick={() => { const v = Number(document.getElementById(`custom-${teamKey}`).value); if (v) onScore.action(teamKey, v); }}>Add</Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function Scoreboard({ user, sport, onBack }) {
+  const [state, setState] = useState(null);
+  const [tab, setTab] = useState('control');
+  const timerRef = useRef(null);
+
+  const load = useCallback(async () => {
+    try { const s = await api(`/scoreboard/${sport.id}`); setState(s); } catch (e) { toast.error(e.message); }
+  }, [sport.id]);
+  useEffect(() => { load(); }, [load]);
+
+  // Local timer tick if running
+  useEffect(() => {
+    if (!state?.timer?.running) return;
+    timerRef.current = setInterval(() => {
+      setState((s) => s ? { ...s, timer: { ...s.timer, seconds: s.timer.seconds + 1 } } : s);
+    }, 1000);
+    return () => clearInterval(timerRef.current);
+  }, [state?.timer?.running]);
+
+  // Persist timer seconds every 2s while running
+  useEffect(() => {
+    if (!state?.timer?.running) return;
+    const iv = setInterval(() => { patch({ timer: state.timer }); }, 2000);
+    return () => clearInterval(iv);
+    // eslint-disable-next-line
+  }, [state?.timer?.running, state?.timer?.seconds]);
+
+  const patch = async (body) => {
+    setState((s) => ({ ...s, ...body }));
+    try { const saved = await api(`/scoreboard/${sport.id}`, { method: 'PATCH', body: JSON.stringify(body) }); setState(saved); } catch (e) { toast.error(e.message); }
+  };
+
+  const action = async (team, delta) => {
+    try { const saved = await api(`/scoreboard/${sport.id}/action`, { method: 'POST', body: JSON.stringify({ team, delta }) }); setState(saved); } catch (e) { toast.error(e.message); }
+  };
+
+  const cmd = async (name) => {
+    try { const saved = await api(`/scoreboard/${sport.id}/${name}`, { method: 'POST', body: '{}' }); setState(saved); toast.success(name); } catch (e) { toast.error(e.message); }
+  };
+
+  if (!state) return <div className="min-h-screen flex items-center justify-center">Loading...</div>;
+
+  const overlayUrl = typeof window !== 'undefined' ? `${window.location.origin}/overlay/${user.id}/${sport.id}` : '';
+
+  const fmtTime = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+  return (
+    <div className="min-h-screen">
+      <header className="border-b border-slate-800 bg-slate-950/80 backdrop-blur sticky top-0 z-40">
+        <div className="container flex items-center justify-between h-16">
+          <div className="flex items-center gap-3">
+            <Button variant="ghost" size="sm" onClick={onBack}>← Dashboard</Button>
+            <div className="h-6 w-px bg-slate-700" />
+            <span className="text-2xl">{sport.emoji}</span>
+            <div>
+              <div className="font-bold">{sport.name}</div>
+              <div className="text-xs text-slate-400">Live Controller</div>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <Badge variant={state.visible ? 'default' : 'outline'} className={state.visible ? 'bg-emerald-600' : ''}>{state.visible ? 'LIVE' : 'HIDDEN'}</Badge>
+            <Button size="sm" variant="outline" onClick={() => patch({ visible: !state.visible })}>{state.visible ? <><EyeOff className="w-4 h-4 mr-1" />Hide</> : <><Eye className="w-4 h-4 mr-1" />Show</>}</Button>
+          </div>
+        </div>
+      </header>
+      <main className="container py-6">
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList className="grid grid-cols-3 max-w-2xl">
+            <TabsTrigger value="control"><Zap className="w-4 h-4 mr-2" />Control</TabsTrigger>
+            <TabsTrigger value="overlay" disabled={user.role !== 'super_admin'}><Shield className="w-4 h-4 mr-2" />Manage Overlay {user.role !== 'super_admin' && '🔒'}</TabsTrigger>
+            <TabsTrigger value="obs"><ExternalLink className="w-4 h-4 mr-2" />OBS Link</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="control" className="mt-6 space-y-6">
+            {/* Match info */}
+            <Card className="glass border-slate-800">
+              <CardHeader><CardTitle>Match Information</CardTitle></CardHeader>
+              <CardContent className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                <div><Label>Match Name</Label><Input value={state.matchName} onChange={(e) => patch({ matchName: e.target.value })} className="bg-slate-900 border-slate-700" /></div>
+                <div><Label>Tournament</Label><Input value={state.tournament} onChange={(e) => patch({ tournament: e.target.value })} className="bg-slate-900 border-slate-700" /></div>
+                <div><Label>Venue</Label><Input value={state.venue} onChange={(e) => patch({ venue: e.target.value })} className="bg-slate-900 border-slate-700" /></div>
+                <div><Label>Referee</Label><Input value={state.referee} onChange={(e) => patch({ referee: e.target.value })} className="bg-slate-900 border-slate-700" /></div>
+                <div><Label>Period</Label><Input type="number" value={state.period} onChange={(e) => patch({ period: Number(e.target.value) })} className="bg-slate-900 border-slate-700" /></div>
+                <div><Label>Half</Label><Input type="number" value={state.half} onChange={(e) => patch({ half: Number(e.target.value) })} className="bg-slate-900 border-slate-700" /></div>
+                <div><Label>Status</Label>
+                  <select value={state.matchStatus} onChange={(e) => patch({ matchStatus: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-md h-10 px-3">
+                    <option>Not Started</option><option>Live</option><option>Half Time</option><option>Time Out</option><option>Full Time</option><option>Final</option>
+                  </select>
+                </div>
+                <div className="flex items-end">
+                  <div className="w-full">
+                    <Label>Timer ({fmtTime(state.timer.seconds)})</Label>
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="outline" onClick={() => patch({ timer: { ...state.timer, running: !state.timer.running } })}>{state.timer.running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}</Button>
+                      <Button size="sm" variant="outline" onClick={() => patch({ timer: { seconds: 0, running: false } })}>Reset</Button>
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Team panels */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <TeamPanel team={state.teamA} teamKey="A" state={state} onScore={{ action, update: patch }} sportName={sport.id} />
+              <TeamPanel team={state.teamB} teamKey="B" state={state} onScore={{ action, update: patch }} sportName={sport.id} />
+            </div>
+
+            {/* Actions */}
+            <Card className="glass border-slate-800">
+              <CardContent className="p-4 flex flex-wrap gap-2">
+                <Button variant="outline" onClick={() => cmd('undo')}><RotateCcw className="w-4 h-4 mr-2" />Undo</Button>
+                <Button variant="outline" onClick={() => cmd('redo')}><RotateCw className="w-4 h-4 mr-2" />Redo</Button>
+                <Button variant="outline" onClick={() => cmd('swap')}><ArrowLeftRight className="w-4 h-4 mr-2" />Swap Teams</Button>
+                <Button variant="destructive" onClick={() => cmd('reset')}>Reset Score</Button>
+                {sport.id === 'kabaddi' && <Button variant="outline" className="border-orange-500 text-orange-400" onClick={() => cmd('reset-first-point')}>Reset First Point (1.5)</Button>}
+              </CardContent>
+            </Card>
+
+            {/* Scrolling text */}
+            <Card className="glass border-slate-800">
+              <CardHeader><CardTitle>Scrolling Text (3 lines)</CardTitle></CardHeader>
+              <CardContent className="space-y-3">
+                {state.scrolling.map((line, i) => (
+                  <div key={i} className="grid grid-cols-12 gap-2 items-center">
+                    <div className="col-span-1 flex items-center gap-2"><Switch checked={line.enabled} onCheckedChange={(v) => { const arr = [...state.scrolling]; arr[i] = { ...line, enabled: v }; patch({ scrolling: arr }); }} /></div>
+                    <Input className="col-span-6 bg-slate-900 border-slate-700" value={line.text} onChange={(e) => { const arr = [...state.scrolling]; arr[i] = { ...line, text: e.target.value }; patch({ scrolling: arr }); }} placeholder={`Line ${i + 1} text`} />
+                    <select value={line.direction} onChange={(e) => { const arr = [...state.scrolling]; arr[i] = { ...line, direction: e.target.value }; patch({ scrolling: arr }); }} className="col-span-2 bg-slate-900 border border-slate-700 rounded h-10 px-2 text-sm">
+                      <option value="left">← Left</option><option value="right">Right →</option>
+                    </select>
+                    <Input type="number" className="col-span-1 bg-slate-900 border-slate-700" value={line.speed} onChange={(e) => { const arr = [...state.scrolling]; arr[i] = { ...line, speed: Number(e.target.value) }; patch({ scrolling: arr }); }} />
+                    <input type="color" className="col-span-1 h-10 rounded bg-slate-900 border border-slate-700" value={line.color} onChange={(e) => { const arr = [...state.scrolling]; arr[i] = { ...line, color: e.target.value }; patch({ scrolling: arr }); }} />
+                    <input type="color" className="col-span-1 h-10 rounded bg-slate-900 border border-slate-700" value={line.bg} onChange={(e) => { const arr = [...state.scrolling]; arr[i] = { ...line, bg: e.target.value }; patch({ scrolling: arr }); }} />
+                  </div>
+                ))}
+                <p className="text-xs text-slate-500">Speed = seconds per full scroll. Colors: text & background.</p>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="overlay" className="mt-6">
+            <Card className="glass border-slate-800">
+              <CardHeader><CardTitle>Manage Overlay (Super Admin only)</CardTitle></CardHeader>
+              <CardContent>
+                <div className="text-slate-400">PNG upload + draggable positioning designer coming in the next iteration. Current overlay uses the professional broadcast template automatically.</div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+
+          <TabsContent value="obs" className="mt-6">
+            <Card className="glass border-slate-800">
+              <CardHeader><CardTitle>OBS Browser Source URL</CardTitle><CardDescription>Add this URL to OBS as Browser Source (1920x1080, transparent).</CardDescription></CardHeader>
+              <CardContent className="space-y-3">
+                <div className="flex gap-2">
+                  <Input value={overlayUrl} readOnly className="bg-slate-900 border-slate-700 font-mono text-sm" />
+                  <Button variant="outline" onClick={() => { navigator.clipboard.writeText(overlayUrl); toast.success('Copied!'); }}><Copy className="w-4 h-4 mr-1" />Copy</Button>
+                  <Button onClick={() => window.open(overlayUrl, '_blank')} className="bg-blue-600 hover:bg-blue-500"><ExternalLink className="w-4 h-4 mr-1" />Open</Button>
+                  <Button variant="outline" onClick={load}><RotateCw className="w-4 h-4 mr-1" />Refresh</Button>
+                </div>
+                <div className="p-4 rounded-lg bg-slate-950 border border-slate-800">
+                  <div className="text-sm font-semibold mb-2 text-blue-400">OBS Setup:</div>
+                  <ol className="text-sm text-slate-300 space-y-1 list-decimal list-inside">
+                    <li>Sources → Add → Browser</li>
+                    <li>Paste URL above</li>
+                    <li>Width: 1920, Height: 1080</li>
+                    <li>Enable "Refresh browser when scene becomes active"</li>
+                    <li>Any change here appears in OBS in under 300ms.</li>
+                  </ol>
+                </div>
+              </CardContent>
+            </Card>
+          </TabsContent>
+        </Tabs>
+      </main>
+    </div>
+  );
+}
+
+function App() {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [selectedSport, setSelectedSport] = useState(null);
+  const [usersOpen, setUsersOpen] = useState(false);
+
+  useEffect(() => {
+    const token = localStorage.getItem('tv_token');
+    if (!token) { setLoading(false); return; }
+    api('/auth/me').then(({ user }) => setUser(user)).catch(() => localStorage.removeItem('tv_token')).finally(() => setLoading(false));
+  }, []);
+
+  const logout = () => { localStorage.removeItem('tv_token'); setUser(null); setSelectedSport(null); };
+
+  if (loading) return <div className="min-h-screen flex items-center justify-center text-slate-400">Loading...</div>;
+  if (!user) return <LoginScreen onLogin={setUser} />;
+  if (selectedSport) return <Scoreboard user={user} sport={selectedSport} onBack={() => setSelectedSport(null)} />;
+  return (
+    <>
+      <Dashboard user={user} onSelectSport={setSelectedSport} onLogout={logout} onOpenUsers={() => setUsersOpen(true)} />
+      <UsersDialog open={usersOpen} onClose={() => setUsersOpen(false)} />
+    </>
+  );
+}
+
+export default App;
