@@ -603,10 +603,10 @@ function Scoreboard({ user, sport, onBack }) {
               )}
             </Card>
 
-            {/* Team panels */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <TeamPanel team={state.teamA} teamKey="A" state={state} onScore={{ action, update: patch }} sportName={sport.id} />
+            {/* Team panels: Team B on LEFT, Team A on RIGHT — both always side-by-side */}
+            <div className="grid grid-cols-2 gap-4 md:gap-6">
               <TeamPanel team={state.teamB} teamKey="B" state={state} onScore={{ action, update: patch }} sportName={sport.id} />
+              <TeamPanel team={state.teamA} teamKey="A" state={state} onScore={{ action, update: patch }} sportName={sport.id} />
             </div>
 
             {/* Actions */}
