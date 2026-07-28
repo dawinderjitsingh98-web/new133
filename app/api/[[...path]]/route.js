@@ -69,7 +69,7 @@ export async function GET(request, { params }) {
     const user = await currentUser(request);
     if (!user || user.role !== 'super_admin') return json({ error: 'forbidden' }, 403);
     const db = await getDb();
-    const users = await db.collection('users').find({ role: 'customer' }).sort({ createdAt: -1 }).toArray();
+    const users = await db.collection('users').find({}).sort({ createdAt: -1 }).toArray();
     return json({ users: users.map(({ passwordHash, ...u }) => u) });
   }
 
@@ -111,8 +111,9 @@ export async function POST(request, { params }) {
   if (route === 'admin/users') {
     const user = await currentUser(request);
     if (!user || user.role !== 'super_admin') return json({ error: 'forbidden' }, 403);
-    const { username, password, expiryDate } = body;
+    const { username, password, expiryDate, role } = body;
     if (!username || !password) return json({ error: 'username & password required' }, 400);
+    const finalRole = role === 'super_admin' ? 'super_admin' : 'customer';
     const db = await getDb();
     const exists = await db.collection('users').findOne({ username });
     if (exists) return json({ error: 'Username taken' }, 400);
@@ -120,9 +121,9 @@ export async function POST(request, { params }) {
       id: uuidv4(),
       username,
       passwordHash: await hashPassword(password),
-      role: 'customer',
+      role: finalRole,
       active: true,
-      expiryDate: expiryDate ? new Date(expiryDate) : null,
+      expiryDate: (finalRole === 'customer' && expiryDate) ? new Date(expiryDate) : null,
       createdAt: new Date(),
     };
     await db.collection('users').insertOne(newUser);

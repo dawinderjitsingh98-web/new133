@@ -135,10 +135,11 @@ function Dashboard({ user, onSelectSport, onLogout, onOpenUsers }) {
   );
 }
 
-function UsersDialog({ open, onClose }) {
+function UsersDialog({ open, onClose, currentUser }) {
   const [users, setUsers] = useState([]);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [role, setRole] = useState('customer');
   const [expiry, setExpiry] = useState('30');
 
   const load = useCallback(async () => {
@@ -149,13 +150,13 @@ function UsersDialog({ open, onClose }) {
   const create = async () => {
     try {
       let expiryDate = null;
-      if (expiry !== 'never') {
+      if (role === 'customer' && expiry !== 'never') {
         const days = { '1': 1, '7': 7, '15': 15, '30': 30, '90': 90, '365': 365 }[expiry] || Number(expiry);
         expiryDate = new Date(Date.now() + days * 86400000).toISOString();
       }
-      await api('/admin/users', { method: 'POST', body: JSON.stringify({ username, password, expiryDate }) });
+      await api('/admin/users', { method: 'POST', body: JSON.stringify({ username, password, expiryDate, role }) });
       setUsername(''); setPassword('');
-      toast.success('Customer created');
+      toast.success(`${role === 'super_admin' ? 'Super Admin' : 'Customer'} created`);
       load();
     } catch (e) { toast.error(e.message); }
   };
@@ -167,15 +168,19 @@ function UsersDialog({ open, onClose }) {
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-3xl bg-slate-900 border-slate-800">
-        <DialogHeader><DialogTitle className="flex items-center gap-2"><Users className="w-5 h-5 text-blue-400" />Customer Management</DialogTitle></DialogHeader>
+      <DialogContent className="max-w-3xl bg-slate-900 border-slate-800 max-h-[90vh] overflow-y-auto">
+        <DialogHeader><DialogTitle className="flex items-center gap-2"><Users className="w-5 h-5 text-blue-400" />User Management</DialogTitle></DialogHeader>
         <div className="space-y-4">
           <Card className="bg-slate-950 border-slate-800">
-            <CardHeader><CardTitle className="text-base">Create Customer</CardTitle></CardHeader>
-            <CardContent className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <CardHeader><CardTitle className="text-base">Create User</CardTitle></CardHeader>
+            <CardContent className="grid grid-cols-1 md:grid-cols-5 gap-3">
               <Input placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} className="bg-slate-900 border-slate-700" />
               <Input placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} className="bg-slate-900 border-slate-700" />
-              <select value={expiry} onChange={(e) => setExpiry(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-md px-3 text-sm">
+              <select value={role} onChange={(e) => setRole(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-md px-3 text-sm">
+                <option value="customer">Customer</option>
+                <option value="super_admin">Super Admin</option>
+              </select>
+              <select value={expiry} onChange={(e) => setExpiry(e.target.value)} className="bg-slate-900 border border-slate-700 rounded-md px-3 text-sm" disabled={role === 'super_admin'}>
                 <option value="1">24 Hours</option>
                 <option value="7">7 Days</option>
                 <option value="15">15 Days</option>
@@ -185,31 +190,37 @@ function UsersDialog({ open, onClose }) {
                 <option value="never">Never</option>
               </select>
               <Button onClick={create} className="bg-blue-600 hover:bg-blue-500"><Plus className="w-4 h-4 mr-1" />Create</Button>
+              {role === 'super_admin' && <div className="md:col-span-5 text-xs text-amber-400">⚠️ Super Admin has full access including User Management. No expiry.</div>}
             </CardContent>
           </Card>
           <div className="max-h-80 overflow-y-auto space-y-2">
             {users.map((u) => {
               const expired = u.expiryDate && new Date(u.expiryDate) < new Date();
+              const isMe = currentUser?.id === u.id;
               return (
                 <div key={u.id} className="flex items-center justify-between p-3 rounded-lg bg-slate-950 border border-slate-800">
                   <div>
                     <div className="font-medium flex items-center gap-2">{u.username}
+                      {u.role === 'super_admin' ? <Badge className="bg-purple-600">Super Admin</Badge> : <Badge variant="outline">Customer</Badge>}
+                      {isMe && <Badge className="bg-blue-600">You</Badge>}
                       {!u.active && <Badge variant="destructive">Disabled</Badge>}
                       {expired && <Badge variant="destructive">Expired</Badge>}
-                      {u.active && !expired && <Badge className="bg-emerald-600">Active</Badge>}
+                      {u.active && !expired && !isMe && <Badge className="bg-emerald-600">Active</Badge>}
                     </div>
-                    <div className="text-xs text-slate-400">Expires: {u.expiryDate ? new Date(u.expiryDate).toLocaleString() : 'Never'}</div>
+                    <div className="text-xs text-slate-400">
+                      {u.role === 'super_admin' ? 'Never expires' : `Expires: ${u.expiryDate ? new Date(u.expiryDate).toLocaleString() : 'Never'}`}
+                    </div>
                   </div>
                   <div className="flex gap-2">
-                    <Button size="sm" variant="outline" onClick={() => extend(u, 30)}>+30d</Button>
+                    {u.role === 'customer' && <Button size="sm" variant="outline" onClick={() => extend(u, 30)}>+30d</Button>}
                     <Button size="sm" variant="outline" onClick={() => resetPw(u)}>Reset PW</Button>
-                    <Button size="sm" variant="outline" onClick={() => toggle(u)}>{u.active ? 'Disable' : 'Enable'}</Button>
-                    <Button size="sm" variant="destructive" onClick={() => del(u)}>Delete</Button>
+                    {!isMe && <Button size="sm" variant="outline" onClick={() => toggle(u)}>{u.active ? 'Disable' : 'Enable'}</Button>}
+                    {!isMe && <Button size="sm" variant="destructive" onClick={() => del(u)}>Delete</Button>}
                   </div>
                 </div>
               );
             })}
-            {users.length === 0 && <div className="text-center text-slate-500 py-8">No customers yet</div>}
+            {users.length === 0 && <div className="text-center text-slate-500 py-8">No users yet</div>}
           </div>
         </div>
       </DialogContent>
@@ -731,7 +742,7 @@ function App() {
   return (
     <>
       <Dashboard user={user} onSelectSport={setSelectedSport} onLogout={logout} onOpenUsers={() => setUsersOpen(true)} />
-      <UsersDialog open={usersOpen} onClose={() => setUsersOpen(false)} />
+      <UsersDialog open={usersOpen} onClose={() => setUsersOpen(false)} currentUser={user} />
     </>
   );
 }
