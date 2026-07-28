@@ -234,28 +234,170 @@ function TeamPanel({ team, teamKey, state, onScore, sportName }) {
       <CardContent className="p-4 space-y-3">
         <Input placeholder="Team Name" value={team.name} onChange={(e) => onScore.update({ [teamKey === 'A' ? 'teamA' : 'teamB']: { ...team, name: e.target.value } })} className="bg-slate-900 border-slate-700 text-lg font-semibold" />
         <Input placeholder="Logo URL (optional)" value={team.logo} onChange={(e) => onScore.update({ [teamKey === 'A' ? 'teamA' : 'teamB']: { ...team, logo: e.target.value } })} className="bg-slate-900 border-slate-700 text-xs" />
-        <div className="grid grid-cols-3 gap-2">
-          <ScoreButton variant="plus" onClick={() => onScore.action(teamKey, 1)}>+1</ScoreButton>
-          <ScoreButton variant="plus" onClick={() => onScore.action(teamKey, 2)}>+2</ScoreButton>
-          <ScoreButton variant="plus" onClick={() => onScore.action(teamKey, 3)}>+3</ScoreButton>
-          <ScoreButton variant="minus" onClick={() => onScore.action(teamKey, -1)}>-1</ScoreButton>
-          <ScoreButton variant="minus" onClick={() => onScore.action(teamKey, -2)}>-2</ScoreButton>
-          <ScoreButton variant="minus" onClick={() => onScore.action(teamKey, -3)}>-3</ScoreButton>
-        </div>
-        {sportName === 'kabaddi' && (
-          <div className="grid grid-cols-2 gap-2">
-            <button onClick={() => onScore.action(teamKey, 1.5)} className="h-12 rounded-xl font-bold text-lg bg-gradient-to-br from-orange-500 to-amber-600 hover:from-orange-400 hover:to-amber-500 shadow-lg shadow-orange-900/40 active:scale-95 transition-all">+1.5</button>
-            <button onClick={() => onScore.action(teamKey, -1.5)} className="h-12 rounded-xl font-bold text-lg bg-gradient-to-br from-orange-700 to-amber-800 hover:from-orange-600 hover:to-amber-700 shadow-lg shadow-orange-900/40 active:scale-95 transition-all">-1.5</button>
+        {sportName === 'kabaddi' ? (
+          <div className="grid grid-cols-3 gap-2">
+            <ScoreButton variant="plus" onClick={() => onScore.action(teamKey, 1)}>+1</ScoreButton>
+            <ScoreButton variant="minus" onClick={() => onScore.action(teamKey, -1)}>-1</ScoreButton>
+            <button onClick={() => onScore.action(teamKey, 1.5)} className="h-14 rounded-xl font-bold text-lg bg-gradient-to-br from-orange-500 to-amber-600 hover:from-orange-400 hover:to-amber-500 shadow-lg shadow-orange-900/40 active:scale-95 transition-all">+1.5</button>
           </div>
+        ) : (
+          <>
+            <div className="grid grid-cols-3 gap-2">
+              <ScoreButton variant="plus" onClick={() => onScore.action(teamKey, 1)}>+1</ScoreButton>
+              <ScoreButton variant="plus" onClick={() => onScore.action(teamKey, 2)}>+2</ScoreButton>
+              <ScoreButton variant="plus" onClick={() => onScore.action(teamKey, 3)}>+3</ScoreButton>
+              <ScoreButton variant="minus" onClick={() => onScore.action(teamKey, -1)}>-1</ScoreButton>
+              <ScoreButton variant="minus" onClick={() => onScore.action(teamKey, -2)}>-2</ScoreButton>
+              <ScoreButton variant="minus" onClick={() => onScore.action(teamKey, -3)}>-3</ScoreButton>
+            </div>
+            <div className="flex gap-2">
+              <Input type="number" placeholder="Custom" id={`custom-${teamKey}`} className="bg-slate-900 border-slate-700" />
+              <Button variant="outline" onClick={() => { const v = Number(document.getElementById(`custom-${teamKey}`).value); if (v) onScore.action(teamKey, v); }}>Add</Button>
+            </div>
+          </>
         )}
-        <div className="flex gap-2">
-          <Input type="number" placeholder="Custom" id={`custom-${teamKey}`} className="bg-slate-900 border-slate-700" />
-          <Button variant="outline" onClick={() => { const v = Number(document.getElementById(`custom-${teamKey}`).value); if (v) onScore.action(teamKey, v); }}>Add</Button>
-        </div>
       </CardContent>
     </Card>
   );
 }
+
+function OverlayDesigner({ state, patch, sport }) {
+  const [dragging, setDragging] = useState(null);
+  const [localElements, setLocalElements] = useState(null);
+  const canvasRef = useRef(null);
+  const co = state.customOverlay || { enabled: false, pngUrl: '', elements: {} };
+  const elements = localElements || co.elements || {};
+
+  const ELEMENT_LABELS = {
+    teamAName: 'Team A Name',
+    teamBName: 'Team B Name',
+    teamAScore: 'Team A Score',
+    teamBScore: 'Team B Score',
+    matchName: 'Match Name',
+    matchType: 'Match Type',
+  };
+
+  const ELEMENT_PREVIEW = {
+    teamAName: state.teamA?.name || 'Team A',
+    teamBName: state.teamB?.name || 'Team B',
+    teamAScore: (state.teamA?.score ?? 0) % 1 === 0 ? (state.teamA?.score ?? 0) : (state.teamA?.score).toFixed(1),
+    teamBScore: (state.teamB?.score ?? 0) % 1 === 0 ? (state.teamB?.score ?? 0) : (state.teamB?.score).toFixed(1),
+    matchName: state.matchName || 'Match',
+    matchType: state.matchType || 'League',
+  };
+
+  const uploadPng = async (file) => {
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) { toast.error('PNG must be under 4MB'); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      patch({ customOverlay: { ...co, pngUrl: reader.result } });
+      toast.success('PNG uploaded');
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const updateElementImmediate = (key, upd) => {
+    const newElements = { ...(co.elements || {}), [key]: { ...co.elements[key], ...upd } };
+    patch({ customOverlay: { ...co, elements: newElements } });
+  };
+
+  const onPointerDown = (key, e) => {
+    e.preventDefault();
+    setLocalElements(co.elements);
+    setDragging(key);
+  };
+
+  const onPointerMove = (e) => {
+    if (!dragging || !canvasRef.current) return;
+    const rect = canvasRef.current.getBoundingClientRect();
+    const x = Math.max(0, Math.min(100, ((e.clientX - rect.left) / rect.width) * 100));
+    const y = Math.max(0, Math.min(100, ((e.clientY - rect.top) / rect.height) * 100));
+    setLocalElements((prev) => ({ ...prev, [dragging]: { ...prev[dragging], x, y } }));
+  };
+
+  const onPointerUp = () => {
+    if (dragging && localElements) {
+      // Save final position
+      patch({ customOverlay: { ...co, elements: localElements } });
+    }
+    setDragging(null);
+    setLocalElements(null);
+  };
+
+  return (
+    <div className="space-y-4">
+      <Card className="glass border-slate-800">
+        <CardHeader><CardTitle>Custom Overlay Designer</CardTitle><CardDescription>Upload your PNG background and drag the text elements to position them.</CardDescription></CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <input type="file" accept="image/png,image/jpeg,image/webp" onChange={(e) => uploadPng(e.target.files?.[0])} className="text-sm text-slate-300 file:mr-3 file:bg-blue-600 file:text-white file:border-0 file:rounded-md file:px-4 file:py-2 file:cursor-pointer" />
+            <div className="flex items-center gap-2">
+              <Switch checked={co.enabled} onCheckedChange={(v) => patch({ customOverlay: { ...co, enabled: v } })} />
+              <span className="text-sm">Use Custom Overlay {co.enabled ? '(ON)' : '(OFF)'}</span>
+            </div>
+            {co.pngUrl && <Button size="sm" variant="destructive" onClick={() => patch({ customOverlay: { ...co, pngUrl: '' } })}>Remove PNG</Button>}
+          </div>
+
+          {/* Preview / Drag area (16:9 aspect) */}
+          <div className="relative w-full rounded-xl overflow-hidden border-2 border-slate-700 bg-black/60" style={{ paddingBottom: '56.25%' }} ref={canvasRef} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerLeave={onPointerUp}>
+            {co.pngUrl && <img src={co.pngUrl} alt="overlay" className="absolute inset-0 w-full h-full object-contain pointer-events-none" draggable={false} />}
+            {!co.pngUrl && <div className="absolute inset-0 flex items-center justify-center text-slate-500 text-sm">Upload a PNG to design your custom overlay</div>}
+            {Object.entries(elements).map(([key, el]) => el.show && (
+              <div key={key}
+                onPointerDown={(e) => onPointerDown(key, e)}
+                className={`absolute cursor-move select-none rounded ${dragging === key ? 'ring-2 ring-blue-400' : 'hover:ring-1 hover:ring-blue-400/60'}`}
+                style={{
+                  left: `${el.x}%`, top: `${el.y}%`, transform: 'translate(-50%,-50%)',
+                  color: el.color, fontSize: `${el.fontSize / 3}px`, fontWeight: el.bold ? 900 : 500,
+                  textShadow: '0 2px 8px rgba(0,0,0,0.9)', touchAction: 'none', whiteSpace: 'nowrap',
+                  padding: '2px 6px',
+                }}>
+                {ELEMENT_PREVIEW[key]}
+              </div>
+            ))}
+          </div>
+
+          {/* Per-element controls */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {Object.entries(co.elements || {}).map(([key, el]) => (
+              <div key={key} className="p-3 rounded-lg bg-slate-950/60 border border-slate-800">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="font-semibold text-sm text-blue-300">{ELEMENT_LABELS[key]}</span>
+                  <Switch checked={el.show} onCheckedChange={(v) => updateElementImmediate(key, { show: v })} />
+                </div>
+                <div className="grid grid-cols-5 gap-2 text-xs items-end">
+                  <div>
+                    <Label className="text-xs">X %</Label>
+                    <Input type="number" value={Math.round(el.x)} onChange={(e) => updateElementImmediate(key, { x: Number(e.target.value) })} className="bg-slate-900 border-slate-700 h-8" />
+                  </div>
+                  <div>
+                    <Label className="text-xs">Y %</Label>
+                    <Input type="number" value={Math.round(el.y)} onChange={(e) => updateElementImmediate(key, { y: Number(e.target.value) })} className="bg-slate-900 border-slate-700 h-8" />
+                  </div>
+                  <div>
+                    <Label className="text-xs">Size</Label>
+                    <Input type="number" value={el.fontSize} onChange={(e) => updateElementImmediate(key, { fontSize: Number(e.target.value) })} className="bg-slate-900 border-slate-700 h-8" />
+                  </div>
+                  <div>
+                    <Label className="text-xs">Color</Label>
+                    <input type="color" value={el.color} onChange={(e) => updateElementImmediate(key, { color: e.target.value })} className="w-full h-8 rounded bg-slate-900 border border-slate-700" />
+                  </div>
+                  <div className="flex flex-col">
+                    <Label className="text-xs">Bold</Label>
+                    <div className="h-8 flex items-center"><Switch checked={el.bold} onCheckedChange={(v) => updateElementImmediate(key, { bold: v })} /></div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="text-xs text-slate-500">💡 Drag any element on the preview to reposition it. Toggle "Use Custom Overlay" to switch between default & custom design on OBS. Changes save automatically.</p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 
 function Scoreboard({ user, sport, onBack }) {
   const [state, setState] = useState(null);
@@ -334,28 +476,35 @@ function Scoreboard({ user, sport, onBack }) {
             {/* Match info */}
             <Card className="glass border-slate-800">
               <CardHeader><CardTitle>Match Information</CardTitle></CardHeader>
-              <CardContent className="grid grid-cols-1 md:grid-cols-4 gap-3">
-                <div><Label>Match Name</Label><Input value={state.matchName} onChange={(e) => patch({ matchName: e.target.value })} className="bg-slate-900 border-slate-700" /></div>
-                <div><Label>Tournament</Label><Input value={state.tournament} onChange={(e) => patch({ tournament: e.target.value })} className="bg-slate-900 border-slate-700" /></div>
-                <div><Label>Venue</Label><Input value={state.venue} onChange={(e) => patch({ venue: e.target.value })} className="bg-slate-900 border-slate-700" /></div>
-                <div><Label>Referee</Label><Input value={state.referee} onChange={(e) => patch({ referee: e.target.value })} className="bg-slate-900 border-slate-700" /></div>
-                <div><Label>Period</Label><Input type="number" value={state.period} onChange={(e) => patch({ period: Number(e.target.value) })} className="bg-slate-900 border-slate-700" /></div>
-                <div><Label>Half</Label><Input type="number" value={state.half} onChange={(e) => patch({ half: Number(e.target.value) })} className="bg-slate-900 border-slate-700" /></div>
-                <div><Label>Status</Label>
-                  <select value={state.matchStatus} onChange={(e) => patch({ matchStatus: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-md h-10 px-3">
-                    <option>Not Started</option><option>Live</option><option>Half Time</option><option>Time Out</option><option>Full Time</option><option>Final</option>
-                  </select>
-                </div>
-                <div className="flex items-end">
-                  <div className="w-full">
-                    <Label>Timer ({fmtTime(state.timer.seconds)})</Label>
-                    <div className="flex gap-2">
-                      <Button size="sm" variant="outline" onClick={() => patch({ timer: { ...state.timer, running: !state.timer.running } })}>{state.timer.running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}</Button>
-                      <Button size="sm" variant="outline" onClick={() => patch({ timer: { seconds: 0, running: false } })}>Reset</Button>
+              {sport.id === 'kabaddi' ? (
+                <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div><Label>Match Name</Label><Input value={state.matchName} onChange={(e) => patch({ matchName: e.target.value })} className="bg-slate-900 border-slate-700" /></div>
+                  <div><Label>Match Type</Label><Input value={state.matchType || ''} onChange={(e) => patch({ matchType: e.target.value })} placeholder="e.g. League, Final, Semi-Final" className="bg-slate-900 border-slate-700" /></div>
+                </CardContent>
+              ) : (
+                <CardContent className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                  <div><Label>Match Name</Label><Input value={state.matchName} onChange={(e) => patch({ matchName: e.target.value })} className="bg-slate-900 border-slate-700" /></div>
+                  <div><Label>Tournament</Label><Input value={state.tournament} onChange={(e) => patch({ tournament: e.target.value })} className="bg-slate-900 border-slate-700" /></div>
+                  <div><Label>Venue</Label><Input value={state.venue} onChange={(e) => patch({ venue: e.target.value })} className="bg-slate-900 border-slate-700" /></div>
+                  <div><Label>Referee</Label><Input value={state.referee} onChange={(e) => patch({ referee: e.target.value })} className="bg-slate-900 border-slate-700" /></div>
+                  <div><Label>Period</Label><Input type="number" value={state.period} onChange={(e) => patch({ period: Number(e.target.value) })} className="bg-slate-900 border-slate-700" /></div>
+                  <div><Label>Half</Label><Input type="number" value={state.half} onChange={(e) => patch({ half: Number(e.target.value) })} className="bg-slate-900 border-slate-700" /></div>
+                  <div><Label>Status</Label>
+                    <select value={state.matchStatus} onChange={(e) => patch({ matchStatus: e.target.value })} className="w-full bg-slate-900 border border-slate-700 rounded-md h-10 px-3">
+                      <option>Not Started</option><option>Live</option><option>Half Time</option><option>Time Out</option><option>Full Time</option><option>Final</option>
+                    </select>
+                  </div>
+                  <div className="flex items-end">
+                    <div className="w-full">
+                      <Label>Timer ({fmtTime(state.timer.seconds)})</Label>
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="outline" onClick={() => patch({ timer: { ...state.timer, running: !state.timer.running } })}>{state.timer.running ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}</Button>
+                        <Button size="sm" variant="outline" onClick={() => patch({ timer: { seconds: 0, running: false } })}>Reset</Button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </CardContent>
+                </CardContent>
+              )}
             </Card>
 
             {/* Team panels */}
@@ -371,7 +520,6 @@ function Scoreboard({ user, sport, onBack }) {
                 <Button variant="outline" onClick={() => cmd('redo')}><RotateCw className="w-4 h-4 mr-2" />Redo</Button>
                 <Button variant="outline" onClick={() => cmd('swap')}><ArrowLeftRight className="w-4 h-4 mr-2" />Swap Teams</Button>
                 <Button variant="destructive" onClick={() => cmd('reset')}>Reset Score</Button>
-                {sport.id === 'kabaddi' && <Button variant="outline" className="border-orange-500 text-orange-400" onClick={() => cmd('reset-first-point')}>Reset First Point (1.5)</Button>}
               </CardContent>
             </Card>
 
@@ -435,12 +583,11 @@ function Scoreboard({ user, sport, onBack }) {
           </TabsContent>
 
           <TabsContent value="overlay" className="mt-6">
-            <Card className="glass border-slate-800">
-              <CardHeader><CardTitle>Manage Overlay (Super Admin only)</CardTitle></CardHeader>
-              <CardContent>
-                <div className="text-slate-400">PNG upload + draggable positioning designer coming in the next iteration. Current overlay uses the professional broadcast template automatically.</div>
-              </CardContent>
-            </Card>
+            {user.role === 'super_admin' ? (
+              <OverlayDesigner state={state} patch={patch} sport={sport} />
+            ) : (
+              <Card className="glass border-slate-800"><CardContent className="p-8 text-center text-slate-400">🔒 Only Super Admin can manage overlay design.</CardContent></Card>
+            )}
           </TabsContent>
 
           <TabsContent value="obs" className="mt-6">
